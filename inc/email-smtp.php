@@ -417,7 +417,7 @@ class EM_Email_SMTP
             ]);
         });
 
-        $sent = wp_mail($to, 'Test Email', 'This is a test email from Email Manager (Community Emails).');
+        $sent = wp_mail($to, 'Test Email', 'This is a test email from Talk Flows.');
 
         if ($sent) {
             wp_send_json_success(['message' => 'Test email sent successfully!']);
