@@ -28,7 +28,9 @@ class EM_Email_Templates
 
     public function enqueue_assets($hook)
     {
-        if ($hook !== 'toplevel_page_email-manager') {
+        // 'toplevel_page_talk-flows' is also the token projects' group-media-screen.php passes to force this
+        // enqueue on the frontend; the old 'toplevel_page_email-manager' token is still accepted.
+        if ($hook !== 'toplevel_page_talk-flows' && $hook !== 'toplevel_page_email-manager') {
             return;
         }
 

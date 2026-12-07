@@ -104,7 +104,7 @@ jQuery(document).ready(function ($) {
 
             <div class="support-ticket-editor" style="display:none;margin:10px 0;padding:12px;border-radius:12px;">
                 <p style="margin:0 0 6px;"><strong>🎫 Automatic Support Ticket</strong></p>
-                <small style="display:block;margin-bottom:10px;">Completing this flow files the submission as a SUPPORT TICKET in Email Manager → Support — with the full chat transcript and every form field attached.</small>
+                <small style="display:block;margin-bottom:10px;">Completing this flow files the submission as a SUPPORT TICKET in Talk Flows → Support — with the full chat transcript and every form field attached.</small>
                 <label>Default priority:</label>
                 <select name="chat_form_questions[INDEX][priority]" class="widefat">
                     <option value="low">Low</option>
@@ -628,7 +628,7 @@ jQuery(document).ready(function ($) {
         var statusUrl = (window.emLeoConfig && emLeoConfig.statusUrl) || '/wp-json/em/v1/oauth/status';
         $.get(statusUrl).done(function (s) {
             if (!s || !s.configured) {
-                $el.html('<span style="color:#b45309;">⚠️ The site\'s OAuth Client ID is not set yet. Configure it in Email Manager → AI Integration.</span>');
+                $el.html('<span style="color:#b45309;">⚠️ The site\'s OAuth Client ID is not set yet. Configure it in Talk Flows → AI Integration.</span>');
                 return;
             }
             if (s.connected) {
@@ -642,7 +642,7 @@ jQuery(document).ready(function ($) {
     // Reusable OAuth popup launcher
     window.emLeoStartOAuth = function () {
         var cfg = window.emLeoConfig || {};
-        if (!cfg.clientId) { alert('OAuth Client ID is not configured yet (Email Manager → AI Integration).'); return; }
+        if (!cfg.clientId) { alert('OAuth Client ID is not configured yet (Talk Flows → AI Integration).'); return; }
         var hub = cfg.hubUrl || 'https://gend.me';
         var redirectUri = 'https://gend.me/oauth-bridge/';
         var b64url = function (bytes) {

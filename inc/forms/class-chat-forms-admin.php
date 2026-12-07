@@ -1494,7 +1494,7 @@ class Chat_Forms_Admin
                     if (class_exists('EM_Leo') && EM_Leo::is_enabled()) {
                         echo '✅ ' . esc_html__('LEO AI is configured. If the chosen payer has no personal token, the site default is used.', 'chat-forms');
                     } else {
-                        echo '⚠️ ' . esc_html__('LEO AI is not configured. Configure it in the Email Manager settings.', 'chat-forms');
+                        echo '⚠️ ' . esc_html__('LEO AI is not configured. Configure it in the Talk Flows settings.', 'chat-forms');
                     }
                     ?>
                 </p>
@@ -1504,7 +1504,7 @@ class Chat_Forms_Admin
             <?php $st_priority = isset($data['priority']) ? $data['priority'] : 'normal'; ?>
             <div class="support-ticket-editor" style="<?php echo $type === 'support_ticket' ? '' : 'display:none;'; ?>margin:10px 0;padding:12px;border-radius:12px;">
                 <p style="margin:0 0 6px;"><strong>🎫 <?php _e('Automatic Support Ticket', 'chat-forms'); ?></strong></p>
-                <small style="display:block;margin-bottom:10px;"><?php _e('Completing this flow files the submission as a SUPPORT TICKET in Email Manager → Support — with the full chat transcript and every form field attached. Saving the form marks it as a support-intake form so its runs appear on that tab.', 'chat-forms'); ?></small>
+                <small style="display:block;margin-bottom:10px;"><?php _e('Completing this flow files the submission as a SUPPORT TICKET in Talk Flows → Support — with the full chat transcript and every form field attached. Saving the form marks it as a support-intake form so its runs appear on that tab.', 'chat-forms'); ?></small>
                 <label><?php _e('Default priority:', 'chat-forms'); ?></label>
                 <select name="chat_form_questions[<?php echo $index; ?>][priority]" class="widefat">
                     <option value="low" <?php selected($st_priority, 'low'); ?>><?php _e('Low', 'chat-forms'); ?></option>
@@ -1846,7 +1846,7 @@ class Chat_Forms_Admin
             update_post_meta($post_id, '_chat_form_questions', $questions);
 
             // A Support-Ticket section makes this a support-intake form —
-            // its submissions then list on Email Manager → Support. Removing
+            // its submissions then list on Talk Flows → Support. Removing
             // the section clears the purpose again (only when WE set it).
             if (class_exists('EM_Applications') && class_exists('EM_Support')) {
                 $em_cf_has_support = false;

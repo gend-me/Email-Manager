@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name: Community Emails
+ * Plugin Name: Talk Flows
  * Description: Automate high-touch communication and keep your users engaged with targeted community updates.
  * Version:     1.0.1
  * Author:      By GenD
@@ -333,16 +333,16 @@ function em_register_admin_menu()
         $parent_slug = defined('GS_VERSION') ? 'gs-app' : 'gdc-app';
         add_submenu_page(
             $parent_slug,
-            __('Messages', 'email-manager'),
-            __('Messages', 'email-manager'),
+            __('Talk Flows', 'email-manager'),
+            __('Talk Flows', 'email-manager'),
             'manage_options',
             'talk-flows',
             'em_render_email_manager_page'
         );
     } else {
         add_menu_page(
-            __('Messages', 'email-manager'),
-            __('Messages', 'email-manager'),
+            __('Talk Flows', 'email-manager'),
+            __('Talk Flows', 'email-manager'),
             'manage_options',
             'talk-flows',
             'em_render_email_manager_page',
@@ -362,7 +362,7 @@ function em_register_admin_menu()
 // wp_cc_clicks rows tagged utm_source='email' so email-attributed opens +
 // clicks segregate from organic/social/ads in the click ledger.
 //
-// Per-campaign UTM template is editable in the email-manager admin sub-tab
+// Per-campaign UTM template is editable in the Talk Flows admin sub-tab
 // at ?page=talk-flows&subtab=utm with CLICK-06 controlled vocab
 // (wp_options gend_cc_utm_campaigns + gend_cc_utm_contents) — free-text
 // submissions rejected via WP_Error('cc_utm_invalid').

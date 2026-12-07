@@ -1,6 +1,6 @@
 <?php
 /**
- * Admin Page Rendering for Email Manager
+ * Admin Page Rendering for Talk Flows
  *
  * @package EmailManager
  * @since 1.0.0
