@@ -3065,10 +3065,14 @@
         var rows = [];
         rows.push(['them', 'Comment', kw.toUpperCase()]);
         if (f.public_replies && f.public_replies[0]) rows.push(['you', 'Public reply', fill(f.public_replies[0])]);
-        rows.push(['you', 'DM', fill(f.opening)]);
-        rows.push(['them', 'DM', 'YES']);
+        // Email first (2026-12-09): the first DM asks for the email (consent added); the address waits for the follow check.
+        var first = !!(f.email && f.email.on && f.email.first);
+        rows.push(['you', 'DM', fill(f.opening) + (first && f.email.consent ? '\n\n' + fill(f.email.consent) : '')]);
+        rows.push(['them', 'DM', first ? 'maya@example.com' : 'YES']);
         if (f.follow && f.follow.on) { rows.push(['you', 'DM · if not following', fill(f.follow.ask)]); rows.push(['them', 'DM', 'DONE']); }
-        if (f.email && f.email.on) {
+        if (first) {
+            if (f.email.thanks) rows.push(['you', 'DM', fill(f.email.thanks)]);
+        } else if (f.email && f.email.on) {
             rows.push(['you', 'DM', fill(f.email.ask) + '\n\n' + fill(f.email.consent)]);
             rows.push(['them', 'DM', 'maya@example.com']);
             if (f.email.thanks) rows.push(['you', 'DM', fill(f.email.thanks)]);
@@ -3214,12 +3218,14 @@
                   <label class="em-soc-switch"><input type="checkbox" checked=${!!(f.email && f.email.on)} onChange=${function (e) { setF('email.on', e.target.checked); }} /><span></span><b>Ask for their email</b></label>
                   <p class="em-soc-hint">Valid addresses join the list you pick, which starts that list's email sequence. The consent sentence is saved with each address.</p>
                   ${f.email && f.email.on && html`
+                    <label class="em-soc-switch"><input type="checkbox" checked=${!!f.email.first} onChange=${function (e) { setF('email.first', e.target.checked); }} /><span></span><b>Ask in the first DM</b></label>
+                    <p class="em-soc-hint">Your first DM asks for their email, and the consent sentence is added to it. ${isIg && f.follow && f.follow.on ? "If they don't follow you yet, we keep the address until they do, then add it to the list. " : ''}Write the first DM above as the question.</p>
                     <label class="em-soc-lbl">Email list</label>
                     <select class="em-soc-in" value=${String(f.email.list_id || '')} onChange=${function (e) { setF('email.list_id', Number(e.target.value) || 0); }}>
                       <option value="">Choose a list…</option>
                       ${(props.lists || []).map(function (l) { return html`<option key=${l.id} value=${String(l.id)}>${l.name}${typeof l.count === 'number' ? ' (' + l.count + ')' : ''}</option>`; })}
                     </select>
-                    <label class="em-soc-lbl">Question</label>
+                    <label class="em-soc-lbl">${f.email.first ? 'Question, if their first reply has no email' : 'Question'}</label>
                     <textarea class="em-soc-in" rows="2" value=${f.email.ask} onInput=${function (e) { setF('email.ask', e.target.value); }}></textarea>
                     <label class="em-soc-lbl">Consent sentence (sent with the question)</label>
                     <textarea class="em-soc-in" rows="2" value=${f.email.consent} onInput=${function (e) { setF('email.consent', e.target.value); }}></textarea>
