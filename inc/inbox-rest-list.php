@@ -60,6 +60,102 @@ function em_inbox_user_can_read_inbox($inbox_address) {
     return $u && $u->user_email && strcasecmp($u->user_email, $inbox_address) === 0;
 }
 
+/**
+ * The BuddyPress group whose Web App is this site (group meta gdc_site_id = blog id), or 0.
+ */
+function em_inbox_connected_group_id() {
+    static $gid = null;
+    if ($gid !== null) return $gid;
+    $gid = 0;
+    if (is_multisite()) {
+        global $wpdb;
+        $table = (function_exists('buddypress') && ! empty(buddypress()->groups->table_name_groupmeta))
+            ? buddypress()->groups->table_name_groupmeta
+            : $wpdb->base_prefix . 'bp_groups_groupmeta';
+        $prev = $wpdb->suppress_errors(true);
+        $gid  = (int) $wpdb->get_var($wpdb->prepare(
+            "SELECT group_id FROM $table WHERE meta_key = 'gdc_site_id' AND meta_value = %s ORDER BY group_id ASC LIMIT 1",
+            (string) get_current_blog_id()
+        ));
+        $wpdb->suppress_errors($prev);
+    }
+    $gid = (int) apply_filters('em_inbox_connected_group_id', $gid);
+    return $gid;
+}
+
+/**
+ * Inboxes an admin's inbox switcher lists (owner rule 2026-11-20): their own inbox, inboxes shared with
+ * them, the AI agent mailboxes of the Web App connected to this site, and — for network admins on the
+ * main site — gend.me's own mailboxes that no member owns. Member inboxes are never listed, even though
+ * every new sign-up gets an address stamped. Reading an address directly is unchanged.
+ *
+ * @return array lowercase address => owner user ID (0 = no owner)
+ */
+function em_inbox_admin_listed_addresses() {
+    static $cache = array(); // per user: a request can switch users (cron, CLI, tests)
+    global $wpdb;
+    $out = array();
+    $u   = wp_get_current_user();
+    if (! $u || ! $u->ID) return $out;
+    if (isset($cache[$u->ID])) return $cache[$u->ID];
+
+    $add = function ($addr, $owner_id) use (&$out) {
+        $addr = strtolower(trim((string) $addr));
+        if ($addr !== '' && ! isset($out[$addr])) $out[$addr] = (int) $owner_id;
+    };
+
+    $add(get_user_meta($u->ID, 'em_inbox_address', true), $u->ID);
+    $add($u->user_email, $u->ID);
+    if (function_exists('em_inbox_grants_received_by')) {
+        foreach ((array) em_inbox_grants_received_by((int) $u->ID) as $g) {
+            $add($g['owner_email'] ?? '', $g['owner_user_id'] ?? 0);
+        }
+    }
+
+    $main          = ! is_multisite() || is_main_site();
+    $network_admin = current_user_can('manage_network');
+
+    // Agent mailboxes of the connected Web App. On the hub's main site that Web App is gend.me itself,
+    // so only network admins get them there.
+    $agent_ids = array();
+    if (! is_multisite()) {
+        $agent_ids = $wpdb->get_col("SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key IN ('_aipa_agent_email_group','_aipa_is_agent') AND meta_value <> '' AND meta_value <> '0'");
+    } elseif (! $main || $network_admin) {
+        $gid = em_inbox_connected_group_id();
+        if ($gid > 0) {
+            $agent_ids = $wpdb->get_col($wpdb->prepare(
+                "SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key = '_aipa_agent_email_group' AND meta_value = %s",
+                (string) $gid
+            ));
+        }
+    }
+    $agents = array();
+    foreach ((array) $agent_ids as $aid) {
+        $au = get_userdata((int) $aid);
+        if (! $au) continue;
+        $addr = strtolower(trim((string) (get_user_meta($au->ID, 'em_inbox_address', true) ?: $au->user_email)));
+        if ($addr !== '') $agents[$addr] = (int) $au->ID;
+    }
+    ksort($agents);
+    foreach ($agents as $addr => $aid) $add($addr, $aid);
+
+    // gend.me's own mailboxes (admin@, desks without an agent, …): addresses that have mail and belong to
+    // no member. Network admins on the main site; on a single-site Web App its admins.
+    if ($main && ($network_admin || ! is_multisite())) {
+        $addrs = $wpdb->get_col("SELECT DISTINCT LOWER(inbox_address) FROM {$wpdb->prefix}gdc_inbox_threads");
+        foreach ((array) $addrs as $addr) {
+            if ($addr === '' || isset($out[$addr])) continue;
+            $owner = function_exists('em_inbox_user_by_address') ? em_inbox_user_by_address($addr) : null;
+            if (! $owner) $owner = get_user_by('email', $addr);
+            if (! $owner) { $add($addr, 0); continue; }
+            if (is_super_admin($owner->ID)) $add($addr, $owner->ID);
+        }
+    }
+
+    $cache[$u->ID] = (array) apply_filters('em_inbox_admin_listed_addresses', $out, (int) $u->ID);
+    return $cache[$u->ID];
+}
+
 /* -------------------------------------------------------------------------
  * /inbox/inboxes
  * ------------------------------------------------------------------------- */
@@ -87,40 +183,39 @@ function em_inbox_list_inboxes(WP_REST_Request $request) {
         : 'NULL';
 
     if (current_user_can('manage_options')) {
-        $rows = $wpdb->get_results(
-            "SELECT inbox_address,
-                    COUNT(*) AS thread_count,
-                    MAX(updated_at) AS last_received,
-                    $unread_subquery AS unread_count
-             FROM $threads t GROUP BY inbox_address ORDER BY last_received DESC",
-            ARRAY_A
-        );
-
-        // Every provisioned agent mailbox is shared with site admins, but an agent that has not received mail yet
-        // has no thread row — and this list is built from threads, so it never showed up. Add the empty ones.
-        $have = array();
-        foreach ((array) $rows as $r0) $have[strtolower((string) $r0['inbox_address'])] = true;
-        // Agent mailboxes plus every user that has an inbox address stamped (Add a new inbox), empty ones too.
-        $agent_ids = $wpdb->get_col("SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key IN ('_aipa_agent_email_group','em_inbox_address') AND meta_value <> ''");
-        if ($uid > 0) { $agent_ids[] = $uid; }
-        $agent_ids = array_unique(array_map('intval', $agent_ids));
-        $empty_agents = array();
-        foreach ((array) $agent_ids as $aid) {
-            $au = get_userdata((int) $aid);
-            if (! $au) continue;
-            $addr = strtolower(trim((string) (get_user_meta($au->ID, 'em_inbox_address', true) ?: $au->user_email)));
-            if ($addr === '' || isset($have[$addr])) continue;
-            $have[$addr] = true;
-            $empty_agents[] = array(
-                'inbox_address' => $addr,
-                'thread_count'  => 0,
-                'last_received' => null,
-                'unread_count'  => 0,
-                '_sort'         => strtolower($au->display_name ?: $addr),
+        // Only the inboxes this admin should see (own, shared, connected Web App's agents, gend.me's own for
+        // network admins) — not every member's inbox. Empty ones are listed too so agents without mail show up.
+        $listed = em_inbox_admin_listed_addresses();
+        $rows   = array();
+        if (! empty($listed)) {
+            $keys  = array_keys($listed);
+            $in    = $wpdb->prepare(implode(',', array_fill(0, count($keys), '%s')), ...$keys);
+            $rows  = $wpdb->get_results(
+                "SELECT inbox_address,
+                        COUNT(*) AS thread_count,
+                        MAX(updated_at) AS last_received,
+                        $unread_subquery AS unread_count
+                 FROM $threads t WHERE LOWER(t.inbox_address) IN ($in)
+                 GROUP BY inbox_address ORDER BY last_received DESC",
+                ARRAY_A
             );
         }
-        usort($empty_agents, function ($x, $y) { return strcmp($x['_sort'], $y['_sort']); });
-        foreach ($empty_agents as $ea) { unset($ea['_sort']); $rows[] = $ea; }
+        $have = array();
+        foreach ((array) $rows as $r0) $have[strtolower((string) $r0['inbox_address'])] = true;
+        $own = array();
+        $empty = array();
+        foreach ($listed as $addr => $owner_id) {
+            if (isset($have[$addr])) continue;
+            $row = array('inbox_address' => $addr, 'thread_count' => 0, 'last_received' => null, 'unread_count' => 0);
+            if ((int) $owner_id === $uid) { $own[] = $row; continue; }
+            $ou = $owner_id ? get_userdata((int) $owner_id) : null;
+            $row['_sort'] = strtolower(($ou && $ou->display_name) ? $ou->display_name : $addr);
+            $empty[] = $row;
+        }
+        usort($empty, function ($x, $y) { return strcmp($x['_sort'], $y['_sort']); });
+        $rows = (array) $rows;
+        foreach ($own as $ea) $rows[] = $ea;
+        foreach ($empty as $ea) { unset($ea['_sort']); $rows[] = $ea; }
     } else {
         // Non-admin: union of inboxes by owner_user_id stamp (post-2e) and
         // the user's user_email + em_inbox_address (slice 2c fallback that
@@ -251,7 +346,9 @@ function em_inbox_unread_count(WP_REST_Request $r) {
     $is_all = ($inbox === '*' || $inbox === '__all__');
     if ($is_all) {
         if (current_user_can('manage_options')) {
-            $where = '';
+            $keys = array_keys(em_inbox_admin_listed_addresses());
+            if (empty($keys)) return rest_ensure_response(array('inbox' => '*', 'unread' => 0, 'total' => 0, 'latest_at' => null));
+            $where = $wpdb->prepare('WHERE LOWER(t.inbox_address) IN (' . implode(',', array_fill(0, count($keys), '%s')) . ')', ...$keys);
         } else {
             if ($uid <= 0) return rest_ensure_response(array('inbox' => '*', 'unread' => 0, 'total' => 0, 'latest_at' => null));
             $addrs = array();
@@ -339,7 +436,10 @@ function em_inbox_list_threads(WP_REST_Request $request) {
     if ($is_all) {
         // Build the readable set.
         if (current_user_can('manage_options')) {
-            $where = '';  // admin sees all
+            // Merged view = the inboxes the admin's switcher lists, not every member's inbox.
+            $keys = array_keys(em_inbox_admin_listed_addresses());
+            if (empty($keys)) return rest_ensure_response(array('items' => array(), 'total' => 0));
+            $where = $wpdb->prepare('WHERE LOWER(t.inbox_address) IN (' . implode(',', array_fill(0, count($keys), '%s')) . ')', ...$keys);
         } else {
             $u = wp_get_current_user();
             if (! $u || ! $u->ID) return rest_ensure_response(array('items' => array(), 'total' => 0));
@@ -491,6 +591,35 @@ function em_inbox_list_threads(WP_REST_Request $request) {
                 $user_id, $inbox
             ), ARRAY_A);
         }
+    }
+
+    // Faces for the thread list: the sender's profile picture when the sender is a gend.me account, and the
+    // owner of the inbox the mail was sent to (shown on the right in the merged "All inboxes" view).
+    if (! empty($rows)) {
+        $people = array();
+        $person = function ($addr) use (&$people) {
+            $addr = strtolower(trim((string) $addr));
+            if ($addr === '' || ! is_email($addr)) return null;
+            if (array_key_exists($addr, $people)) return $people[$addr];
+            $u = get_user_by('email', $addr);
+            if (! $u && function_exists('em_inbox_user_by_address')) $u = em_inbox_user_by_address($addr);
+            $people[$addr] = $u ? array(
+                'name'   => html_entity_decode((string) ($u->display_name ?: $u->user_login), ENT_QUOTES, 'UTF-8'),
+                'avatar' => get_avatar_url($u->ID, array('size' => 64)),
+            ) : null;
+            return $people[$addr];
+        };
+        foreach ($rows as &$trow) {
+            $from = (string) ($trow['last_sender'] ?? '');
+            if (preg_match('/<([^>]+)>/', $from, $fm)) $from = $fm[1];
+            $sp = $person($from);
+            $trow['sender_avatar_url'] = $sp ? $sp['avatar'] : null;
+            $trow['sender_name']       = $sp ? $sp['name'] : null;
+            $ip = $person($trow['inbox_address'] ?? '');
+            $trow['inbox_owner_avatar_url'] = $ip ? $ip['avatar'] : get_avatar_url((string) ($trow['inbox_address'] ?? ''), array('size' => 64));
+            $trow['inbox_owner_name']       = $ip ? $ip['name'] : null;
+        }
+        unset($trow);
     }
 
     return rest_ensure_response(array(

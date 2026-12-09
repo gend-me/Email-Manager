@@ -58,7 +58,15 @@ class Chat_Forms_Ajax
             'remember'      => true,
         );
 
+        // The page's nonce was minted for the signed-out visitor; after sign-in the
+        // submit is checked against this user's new session, so the old nonce always
+        // failed ("Your session expired", 2026-11-22). Capture the new logged-in
+        // cookie so wp_get_session_token() sees it and mint a fresh nonce below.
+        $em_new_li_cookie = '';
+        $em_capture = function ($cookie) use (&$em_new_li_cookie) { $em_new_li_cookie = $cookie; };
+        add_action('set_logged_in_cookie', $em_capture);
         $user = wp_signon($creds, is_ssl());
+        remove_action('set_logged_in_cookie', $em_capture);
 
         if (is_wp_error($user)) {
             set_transient($rl_ip, (int) get_transient($rl_ip) + 1, 15 * MINUTE_IN_SECONDS);
@@ -66,10 +74,16 @@ class Chat_Forms_Ajax
             wp_send_json_error('Invalid username or password. Please try again.');
         }
 
+        wp_set_current_user($user->ID);
+        if ($em_new_li_cookie !== '') {
+            $_COOKIE[LOGGED_IN_COOKIE] = $em_new_li_cookie;
+        }
+
         wp_send_json_success(array(
             'user_id'      => $user->ID,
             'username'     => $user->user_login,
             'display_name' => $user->display_name,
+            'nonce'        => wp_create_nonce('chat_forms_submit_nonce'),
         ));
     }
 
@@ -406,6 +420,35 @@ class Chat_Forms_Ajax
         // Save answers as meta
         update_post_meta($submission_id, '_chat_submission_form_id', $form_id);
         update_post_meta($submission_id, '_chat_submission_data', $answers);
+
+        // Save where on the site this submission came from
+        $source_url   = isset($_POST['source_url']) ? esc_url_raw(wp_unslash($_POST['source_url'])) : '';
+        $source_title = isset($_POST['source_title']) ? sanitize_text_field(wp_unslash($_POST['source_title'])) : '';
+        if ($source_url === '' && function_exists('wp_get_referer')) {
+            $source_url = esc_url_raw((string) wp_get_referer());
+        }
+        $source_post_id = $source_url !== '' ? (int) url_to_postid($source_url) : 0;
+        $source_type    = ($source_url !== '' && strpos($source_url, '/wp-admin') !== false) ? 'admin' : 'page';
+        if ($source_post_id > 0) {
+            $source_label = get_the_title($source_post_id);
+        } elseif ($source_title !== '') {
+            $source_label = $source_title;
+        } elseif ($source_url !== '') {
+            $path = wp_parse_url($source_url, PHP_URL_PATH);
+            $source_label = $path ? $path : $source_url;
+        } else {
+            $source_label = '';
+        }
+        update_post_meta($submission_id, '_chat_submission_source_type', $source_type);
+        if ($source_url !== '') {
+            update_post_meta($submission_id, '_chat_submission_source_url', $source_url);
+        }
+        if ($source_label !== '') {
+            update_post_meta($submission_id, '_chat_submission_source_label', $source_label);
+        }
+        if ($source_post_id > 0) {
+            update_post_meta($submission_id, '_chat_submission_source_post_id', $source_post_id);
+        }
 
         // Trigger Email Notifications
         $this->send_notifications($form_id, $answers, $submission_id);

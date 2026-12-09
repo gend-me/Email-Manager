@@ -42,6 +42,7 @@ if (file_exists(EM_PATH . 'inc/class-gend-github-updater.php')) {
 require_once EMAIL_MANAGER_PATH . 'inc/email-database.php';
 require_once EMAIL_MANAGER_PATH . 'inc/email-lists.php';
 require_once EMAIL_MANAGER_PATH . 'inc/email-subscribers.php';
+require_once EMAIL_MANAGER_PATH . 'inc/list-rules.php'; // auto enroll / unenroll rules (owner 2026-11-26)
 require_once EMAIL_MANAGER_PATH . 'inc/email-rest-handlers.php';
 require_once EMAIL_MANAGER_PATH . 'inc/email-logs.php';
 require_once EMAIL_MANAGER_PATH . 'inc/email-smtp.php';
@@ -236,16 +237,24 @@ function em_enqueue_assets($hook)
         wp_enqueue_editor();
 
         // Enqueue Email AI Popup
-        wp_enqueue_style('em-email-ai-popup', EMAIL_MANAGER_URL . 'assets/email-ai-popup.css', array(), EMAIL_MANAGER_VERSION);
+        wp_enqueue_style('em-email-ai-popup', EMAIL_MANAGER_URL . 'assets/email-ai-popup.css', array(), EMAIL_MANAGER_VERSION . '-l2');
         wp_enqueue_style('em-admin-dashboard', EMAIL_MANAGER_URL . 'assets/admin-dashboard-base.css', array(), EMAIL_MANAGER_VERSION);
         wp_enqueue_style('em-email-manager-admin', EMAIL_MANAGER_URL . 'assets/email-manager-admin.css', array(), EMAIL_MANAGER_VERSION);
         wp_enqueue_script('em-email-ai-popup', EMAIL_MANAGER_URL . 'assets/email-ai-popup.js', array('jquery'), EMAIL_MANAGER_VERSION, true);
 
         // Enqueue Lists Table Script
-        wp_enqueue_script('em-email-lists-table', EMAIL_MANAGER_URL . 'assets/email-lists-table.js', array('jquery', 'em-email-ai-popup'), EMAIL_MANAGER_VERSION . '-l1', true);
+        wp_enqueue_script('em-email-lists-table', EMAIL_MANAGER_URL . 'assets/email-lists-table.js', array('jquery', 'em-email-ai-popup'), EMAIL_MANAGER_VERSION . '-l2', true);
 
         // Applications + Support shared assets ("-p2" busts cache for the Postings rework)
         wp_enqueue_style('em-app-support', EMAIL_MANAGER_URL . 'assets/em-app-support.css', array('em-email-manager-admin'), EMAIL_MANAGER_VERSION . '-p6');
+        // Lists, Onboarding Emails, Newsletters and their popups in the System Emails look (2026-12-05); Talk Flows only.
+        if ($current_page === 'talk-flows' || strpos($hook, 'talk-flows') !== false) {
+            wp_enqueue_style('em-flows-skin', EMAIL_MANAGER_URL . 'assets/em-flows-skin.css', array('em-email-ai-popup', 'em-email-manager-admin', 'em-app-support'), EMAIL_MANAGER_VERSION);
+            wp_enqueue_script('em-flows-skin', EMAIL_MANAGER_URL . 'assets/em-flows-skin.js', array(), EMAIL_MANAGER_VERSION, true);
+            // Email › Campaigns (2026-12-08): campaign cards around the sequence cards, and their buttons.
+            wp_enqueue_style('em-campaigns', EMAIL_MANAGER_URL . 'assets/em-campaigns.css', array('em-flows-skin'), EMAIL_MANAGER_VERSION);
+            wp_enqueue_script('em-campaigns', EMAIL_MANAGER_URL . 'assets/em-campaigns.js', array('jquery', 'em-email-ai-popup'), EMAIL_MANAGER_VERSION, true);
+        }
         wp_enqueue_script('em-app-support', EMAIL_MANAGER_URL . 'assets/em-app-support.js', array('jquery'), EMAIL_MANAGER_VERSION . '-p4', true);
         wp_localize_script('em-app-support', 'EM_AS_CONFIG', array(
             'ajaxUrl' => admin_url('admin-ajax.php'),

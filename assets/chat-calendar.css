@@ -1,0 +1,128 @@
+/* ============================================================
+ * Messages window › Calendar tab (2026-11-23 brand restyle).
+ * Injected by chat-widget.js into its own calendar iframe only
+ * (/member-calendar/?gdc_tab_only=1&gs_embed=calendar), so the
+ * profile calendar page keeps its current look.
+ * ============================================================ */
+html.em-cw-cal, html.em-cw-cal body { margin: 0; background: transparent !important; }
+@media (min-width: 761px) { html.em-cw-cal, html.em-cw-cal body { height: 100%; overflow: hidden; } }
+html.em-cw-cal body { font-family: "Inter", "Segoe UI", system-ui, sans-serif; }
+html.em-cw-cal #gs-calendar-app.gs-cal-root {
+    --em-magenta: var(--wp--preset--color--brand-primary, #b608c9);
+    --em-violet: var(--wp--preset--color--brand-highlight, #e06bff);
+    --em-blue: var(--wp--preset--color--brand-secondary, #6ec1e4);
+    --em-green: var(--wp--preset--color--brand-success, #00ff88);
+    --em-gold: var(--wp--preset--color--brand-gold, #f5d08a);
+    --em-line: rgba(255, 255, 255, 0.08);
+    --em-line-2: rgba(255, 255, 255, 0.12);
+    --em-muted: var(--wp--preset--color--accent-2, #aab4bf);
+    --em-serif: var(--gs-font-heading, "Playfair Display", Georgia, serif);
+    --em-mono: var(--gs-font-mono, "JetBrains Mono", ui-monospace, monospace);
+    display: flex; flex-direction: column; padding: 0 18px 18px !important; color: #f2f4f8;
+}
+@media (min-width: 761px) { html.em-cw-cal #gs-calendar-app.gs-cal-root { height: 100vh; } }
+
+/* ── Toolbar: one line on wide screens, the tools wrap to a slim second line ── */
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar.gs-cal-toolbar--v2,
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar {
+    flex: 0 0 auto; display: flex; flex-direction: row; flex-wrap: wrap; background-image: none; align-items: center; gap: 10px 12px;
+    margin: 0 -18px 14px; padding: 14px 18px 12px; border: 0; border-bottom: 1px solid var(--em-line); border-radius: 0;
+    background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+@media (min-width: 761px) {
+    html.em-cw-cal .gs-cal-root .gs-cal-toolbar .gs-cal-tb-row,
+    html.em-cw-cal .gs-cal-root .gs-cal-toolbar .gs-cal-tb-filters,
+    html.em-cw-cal .gs-cal-root .gs-cal-toolbar .gs-cal-tb-actions { display: contents; }
+    html.em-cw-cal .gs-cal-root .gs-cal-nav { order: 1; }
+    html.em-cw-cal .gs-cal-root .gs-cal-range { order: 2; }
+    html.em-cw-cal .gs-cal-root .gs-cal-legend { order: 3; margin-left: auto; }
+    html.em-cw-cal .gs-cal-root .gs-cal-toolbar .gs-cal-seg { order: 4; margin-left: 0; }
+    html.em-cw-cal .gs-cal-root .gs-pro-new { order: 5; }
+    html.em-cw-cal .gs-cal-root .gs-cal-toolbar::after { content: ""; order: 6; flex-basis: 100%; height: 0; }
+    html.em-cw-cal .gs-cal-root .gs-pro-searchwrap { order: 7; margin-right: auto; }
+    html.em-cw-cal .gs-cal-root .gs-cal-tb-actions > * { order: 8; }
+}
+html.em-cw-cal .gs-cal-root .gs-cal-btn,
+html.em-cw-cal .gs-cal-root .gs-cal-toolbtn,
+html.em-cw-cal .gs-cal-root .gs-cal-newbtn {
+    height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--em-line-2); background: transparent; box-shadow: none;
+    color: #dfe3ea; font: 500 13px/1 "Inter", system-ui, sans-serif; letter-spacing: 0; text-transform: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none; transform: none;
+}
+html.em-cw-cal .gs-cal-root .gs-cal-btn:hover,
+html.em-cw-cal .gs-cal-root .gs-cal-toolbtn:hover,
+html.em-cw-cal .gs-cal-root .gs-cal-newbtn:hover { border-color: rgba(255, 255, 255, 0.26); color: #fff; background: rgba(255, 255, 255, 0.04); transform: none; box-shadow: none; }
+html.em-cw-cal .gs-cal-root .gs-cal-nav { gap: 2px; padding: 3px; border: 1px solid var(--em-line-2); border-radius: 999px; }
+html.em-cw-cal .gs-cal-root .gs-cal-nav .gs-cal-btn { border: 0; height: 32px; }
+html.em-cw-cal .gs-cal-root .gs-cal-nav .gs-cal-btn--icon { width: 32px; padding: 0; }
+html.em-cw-cal .gs-cal-root .gs-cal-nav .gs-cal-btn:not(.gs-cal-btn--icon) { background: rgba(255, 255, 255, 0.06); color: #fff; font-weight: 600; }
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar .gs-cal-range { flex: 0 0 auto; min-width: 0; display: flex; flex-direction: row; align-items: baseline; gap: 14px; margin: 0 0 0 6px; }
+html.em-cw-cal .gs-cal-root .gs-cal-range__main {
+    font: 700 30px/1.1 var(--em-serif); letter-spacing: -0.01em; color: #fff; white-space: nowrap; background: none; -webkit-text-fill-color: currentColor;
+}
+html.em-cw-cal .gs-cal-root .gs-cal-range__main em { font-style: italic; font-weight: 400; color: var(--em-violet); }
+html.em-cw-cal .gs-cal-root .gs-cal-range__tz { font: 500 10.5px/1 var(--em-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--em-muted); }
+html.em-cw-cal .gs-cal-root .gs-cal-legend { gap: 6px; }
+html.em-cw-cal .gs-cal-root .gs-cal-legend__item {
+    height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--em-line-2); background: transparent; box-shadow: none;
+    color: #dfe3ea; font: 500 12.5px/1 "Inter", system-ui, sans-serif; transform: none;
+}
+html.em-cw-cal .gs-cal-root .gs-cal-legend__item:hover { transform: none; border-color: rgba(255, 255, 255, 0.26); }
+html.em-cw-cal .gs-cal-root .gs-cal-legend__swatch { width: 7px; height: 7px; box-shadow: none; }
+html.em-cw-cal .gs-cal-root .gs-cal-seg { padding: 3px; gap: 2px; border-radius: 999px; border: 1px solid var(--em-line-2); background: transparent; box-shadow: none; }
+html.em-cw-cal .gs-cal-root .gs-cal-seg__btn { height: 30px; padding: 0 14px; border-radius: 999px; font: 500 13px/1 "Inter", system-ui, sans-serif; color: var(--em-muted); background: transparent; box-shadow: none; }
+html.em-cw-cal .gs-cal-root .gs-cal-seg__btn.is-active { color: #fff; font-weight: 700; background: color-mix(in srgb, var(--em-magenta) 26%, transparent); box-shadow: none; }
+html.em-cw-cal .gs-cal-root .gs-cal-btn.gs-pro-new {
+    height: 38px; padding: 0 18px; border: 0; background: var(--em-magenta); color: #fff; font-weight: 700;
+    box-shadow: 0 0 22px color-mix(in srgb, var(--em-magenta) 35%, transparent);
+}
+html.em-cw-cal .gs-cal-root .gs-cal-btn.gs-pro-new:hover { background: var(--wp--preset--color--accent-3, #c91ddc); color: #fff; }
+html.em-cw-cal .gs-cal-root .gs-cal-tb-actions .gs-cal-btn,
+html.em-cw-cal .gs-cal-root .gs-cal-toolbtn,
+html.em-cw-cal .gs-cal-root .gs-cal-newbtn { height: 32px; font-size: 12.5px; }
+html.em-cw-cal .gs-cal-root .gs-cal-newbtn { border-color: color-mix(in srgb, var(--em-magenta) 55%, transparent); }
+html.em-cw-cal .gs-cal-root .gs-pro-searchwrap { flex: 0 1 300px; min-width: 200px; }
+html.em-cw-cal .gs-cal-root .gs-pro-search {
+    height: 34px; border-radius: 12px; border: 1px solid var(--em-line-2); background: rgba(255, 255, 255, 0.035); color: #f2f4f8; font: 400 13px/1 "Inter", system-ui, sans-serif;
+}
+html.em-cw-cal .gs-cal-root .gs-pro-search:focus { outline: none; border-color: color-mix(in srgb, var(--em-magenta) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--em-magenta) 15%, transparent); }
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar img.emoji { display: none !important; }
+
+/* ── Grid fills the window (month rows share the height; week/day scroll inside) ── */
+html.em-cw-cal .gs-cal-root .gs-cal-grid { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+html.em-cw-cal .gs-cal-root .gs-cal-grid--month { overflow-y: auto; overscroll-behavior: contain; }
+html.em-cw-cal .gs-cal-root .gs-cal-grid--month .gs-cal-cells { flex: 1 0 auto; min-height: auto; grid-auto-rows: minmax(84px, 1fr); gap: 8px; }
+html.em-cw-cal .gs-cal-root .gs-cal-dow-row { flex: 0 0 auto; margin-bottom: 8px; }
+html.em-cw-cal .gs-cal-root .gs-cal-dow { font: 500 10.5px/1 var(--em-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--em-muted); text-align: left; padding-left: 8px; }
+html.em-cw-cal .gs-cal-root .gs-cal-grid--month .gs-cal-cell {
+    min-height: 0; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--em-line);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html.em-cw-cal .gs-cal-root .gs-cal-cell::before { display: none; }
+html.em-cw-cal .gs-cal-root .gs-cal-cell:hover { border-color: rgba(255, 255, 255, 0.16); }
+html.em-cw-cal .gs-cal-root .gs-cal-cell__num { font: 700 13px/1 "Inter", system-ui, sans-serif; color: #f2f4f8; }
+html.em-cw-cal .gs-cal-root .gs-cal-cell.is-adjacent .gs-cal-cell__num { color: var(--em-muted); }
+html.em-cw-cal .gs-cal-root .gs-cal-cell.is-today,
+html.em-cw-cal .gs-cal-root .gs-cal-col.is-today {
+    border-color: color-mix(in srgb, var(--em-magenta) 70%, transparent) !important;
+    background: color-mix(in srgb, var(--em-magenta) 14%, rgba(255, 255, 255, 0.02)) !important;
+}
+html.em-cw-cal .gs-cal-root .gs-cal-cell.is-today::after { box-shadow: none !important; }
+html.em-cw-cal .gs-cal-root .gs-cal-cell.is-today .gs-cal-cell__num {
+    display: inline-grid; place-items: center; min-width: 28px; height: 22px; padding: 0 7px; border-radius: 999px;
+    background: var(--em-magenta) !important; color: #fff !important; box-shadow: none !important;
+}
+html.em-cw-cal .gs-cal-root .gs-cal-chip { border-radius: 8px; font: 500 12px/1.2 "Inter", system-ui, sans-serif; }
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar--v2 .gs-cal-nav { border-radius: 999px; background: transparent; }
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar--v2 .gs-cal-nav .gs-cal-btn { height: 32px; border-radius: 999px; }
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar--v2 .gs-cal-seg { border-radius: 999px; background: transparent; border-color: rgba(255, 255, 255, 0.12); }
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar--v2 .gs-cal-seg__btn { height: 30px; border-radius: 999px; padding: 0 14px; font-weight: 500; }
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar--v2 .gs-cal-seg__btn.is-active { background: color-mix(in srgb, var(--em-magenta) 26%, transparent); box-shadow: none; font-weight: 700; }
+html.em-cw-cal .gs-cal-root .gs-cal-tb-filters .gs-cal-legend__item { background: transparent; border-color: rgba(255, 255, 255, 0.12); }
+html.em-cw-cal .gs-cal-root .gs-cal-tb-filters .gs-cal-legend__swatch { width: 7px; height: 7px; box-shadow: none; }
+html.em-cw-cal .gs-cal-root .gs-cal-tb-filters .gs-pro-searchwrap { flex: 0 1 300px; max-width: 300px; }
+html.em-cw-cal .gs-cal-root .gs-cal-tb-filters .gs-pro-search { height: 34px; background: rgba(255, 255, 255, 0.035); }
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar .gs-cal-btn.gs-pro-new { background-image: none !important; }
+html.em-cw-cal .gs-cal-root .gs-cal-toolbar .gs-cal-btn.gs-pro-new { background-color: var(--em-magenta) !important; color: #fff !important; border: 0 !important; }
+html.em-cw-cal .gs-cal-root .gs-cal-time-colhead.is-today { color: #fff !important; }
+html.em-cw-cal .gs-cal-root .gs-cal-time-colhead.is-today::after { background: var(--em-magenta) !important; box-shadow: none !important; }

@@ -1,0 +1,487 @@
+/* Talk Flows › Email › System Emails (2026-12-05): area buttons and the drawer that lists each area's emails.
+   Everything is scoped to .em-sys. Motion: assets/em-system-emails.js adds .is-entering / .is-leaving and the
+   per-element --i / --o stagger indexes; the drawer height is set from JS. */
+
+@property --em-sys-ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@property --em-sys-tint { syntax: '<color>'; inherits: true; initial-value: #6ec1e4; }
+@property --em-sys-beam { syntax: '<length>'; inherits: true; initial-value: 80px; }
+
+.gdc-email-page .em-sys {
+    --sys-ink: #f4f6fb;
+    --sys-mute: #9aa6b8;
+    --sys-dim: #64748b;
+    --sys-line: rgba(148, 163, 184, 0.16);
+    --sys-line-2: rgba(148, 163, 184, 0.3);
+    --sys-on: #2bf5a0;
+    --sys-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --sys-in: cubic-bezier(0.55, 0, 0.8, 0.25);
+    --sys-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --sys-mono: var(--gs-font-mono, "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    --sys-head: var(--gs-font-heading, inherit);
+    position: relative;
+    color: var(--sys-ink);
+    padding: 6px 0 10px;
+    /* The tile row sizes itself from the panel's width, not the window's. */
+    container: em-sys / inline-size;
+}
+
+/* Area colours (gend.me palette: Signal Blue, Network Green, Violet Glow, Gold, Magenta). */
+.gdc-email-page .em-sys-area--account    { --em-sys-acc: #6ec1e4; --em-sys-acc2: #9aa8ff; }
+.gdc-email-page .em-sys-area--store      { --em-sys-acc: #2bf5a0; --em-sys-acc2: #6ec1e4; }
+.gdc-email-page .em-sys-area--proposals  { --em-sys-acc: #e06bff; --em-sys-acc2: #9a7bff; }
+.gdc-email-page .em-sys-area--affiliates { --em-sys-acc: #ff9a6b; --em-sys-acc2: #f5d08a; }
+.gdc-email-page .em-sys-area--projects   { --em-sys-acc: #4fd8e8; --em-sys-acc2: #2bf5a0; }
+.gdc-email-page .em-sys-area--contracts  { --em-sys-acc: #ab92ff; --em-sys-acc2: #6ec1e4; }
+.gdc-email-page .em-sys-area--social     { --em-sys-acc: #ff63dc; --em-sys-acc2: #e06bff; }
+.gdc-email-page .em-sys-area--rewards    { --em-sys-acc: #f5d08a; --em-sys-acc2: #ff9a6b; }
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+.gdc-email-page .em-sys__head { max-width: 780px; margin: 0 0 24px; }
+.gdc-email-page .em-sys__eyebrow {
+    display: inline-flex; align-items: center; gap: 12px;
+    font: 600 11px/1 var(--sys-mono); letter-spacing: 0.22em; text-transform: uppercase; color: var(--sys-mute);
+}
+.gdc-email-page .em-sys__eyebrow::before {
+    content: ''; width: 30px; height: 1px;
+    background: linear-gradient(90deg, transparent, #e06bff 40%, #6ec1e4);
+}
+.gdc-email-page .em-sys__title {
+    margin: 12px 0 8px; padding: 0;
+    font-family: var(--sys-head); font-size: clamp(1.4rem, 2.3vw, 1.85rem); line-height: 1.18; font-weight: 700;
+    letter-spacing: -0.01em; color: var(--sys-ink);
+}
+.gdc-email-page .em-sys__lead { margin: 0; color: var(--sys-mute); font-size: 14px; line-height: 1.6; }
+/* The page's own h2/h3 rules (uppercase 15px headings; the dashboard kit's body font with !important) would
+   otherwise win: use the serif heading font of the page's other titles (e.g. "Email hosting"). */
+html body .gdc-email-page .em-sys h2.em-sys__title,
+html body .gdc-email-page .em-sys h3.em-sys-list__title {
+    font-family: var(--gs-font-heading, "Playfair Display"), Georgia, serif !important;
+    text-transform: none !important;
+    letter-spacing: -0.01em;
+    -webkit-text-fill-color: currentColor;
+    background: none;
+}
+html body .gdc-email-page .em-sys h2.em-sys__title { margin: 12px 0 8px; font-size: clamp(1.5rem, 2.3vw, 1.95rem); color: var(--sys-ink); }
+html body .gdc-email-page .em-sys h3.em-sys-list__title { margin: 0; font-size: 22px; color: #fff; }
+.gdc-email-page .em-sys__empty {
+    margin: 0; padding: 32px 18px; text-align: center; color: var(--sys-mute);
+    border: 1px dashed var(--sys-line-2); border-radius: 18px;
+}
+
+/* ── Area buttons: one row of eight (owner 2026-12-05); four a row on narrow panels, two on phones ── */
+.gdc-email-page .em-sys__areas {
+    display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px;
+    perspective: 1000px;
+}
+.gdc-email-page .em-sys .em-sys-area {
+    all: unset;
+    box-sizing: border-box; position: relative; isolation: isolate;
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 14px;
+    min-width: 0; min-height: 0; padding: 14px 12px 13px;
+    border: 1px solid var(--sys-line); border-radius: 18px;
+    color: var(--sys-ink); cursor: pointer; text-align: left;
+    background:
+        radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--em-sys-acc) 9%, transparent), transparent 62%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 30px -20px rgba(0, 0, 0, 0.85);
+    transform-style: preserve-3d;
+    transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px)) scale(var(--press, 1));
+    transition: transform 0.55s var(--sys-out), border-color 0.35s, background 0.4s, box-shadow 0.5s var(--sys-out), opacity 0.45s, filter 0.45s;
+    -webkit-tap-highlight-color: transparent;
+}
+/* Rotating light ring around the tile (hover, focus, open). */
+.gdc-email-page .em-sys .em-sys-area::before {
+    content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: conic-gradient(from var(--em-sys-ang), transparent 0deg 190deg, var(--em-sys-acc) 260deg, var(--em-sys-acc2) 320deg, transparent 360deg);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude;
+    opacity: 0; transition: opacity 0.45s var(--sys-out);
+    animation: em-sys-spin 3.4s linear infinite paused;
+}
+/* Light beam from the open tile down into the drawer. */
+.gdc-email-page .em-sys .em-sys-area::after {
+    content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 0; margin-left: -1px; border-radius: 2px;
+    background: linear-gradient(var(--em-sys-acc), transparent);
+    box-shadow: 0 0 14px var(--em-sys-acc);
+    transition: height 0.5s var(--sys-out);
+    pointer-events: none;
+}
+.gdc-email-page .em-sys-area__spot {
+    position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none;
+    background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0%), color-mix(in srgb, var(--em-sys-acc) 26%, transparent), transparent 62%);
+    opacity: 0; transition: opacity 0.45s var(--sys-out);
+}
+/* One-pass shine across the tile on hover. */
+.gdc-email-page .em-sys-area__spot::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.16) 50%, transparent 65%);
+    transform: translateX(-130%);
+}
+.gdc-email-page .em-sys-area__icon {
+    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px;
+    color: var(--em-sys-acc);
+    background: linear-gradient(145deg, color-mix(in srgb, var(--em-sys-acc) 18%, transparent), color-mix(in srgb, var(--em-sys-acc2) 6%, transparent));
+    border: 1px solid color-mix(in srgb, var(--em-sys-acc) 32%, transparent);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    transform: translateZ(18px);
+    transition: transform 0.6s var(--sys-spring), box-shadow 0.5s var(--sys-out), background 0.4s, color 0.4s, border-color 0.4s;
+}
+.gdc-email-page .em-sys-area__icon svg { width: 20px; height: 20px; display: block; }
+.gdc-email-page .em-sys-area__text { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; transform: translateZ(10px); }
+.gdc-email-page .em-sys-area__label {
+    font-size: clamp(12.5px, 1.55cqi, 15px); font-weight: 650; line-height: 1.2; letter-spacing: 0.005em; color: var(--sys-ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s;
+}
+.gdc-email-page .em-sys-area__meta { display: flex; flex-direction: column; gap: 3px; font: 500 10.5px/1.25 var(--sys-mono); letter-spacing: 0.02em; color: var(--sys-mute); white-space: nowrap; }
+.gdc-email-page .em-sys-area__meta > span { overflow: hidden; text-overflow: ellipsis; }
+.gdc-email-page .em-sys-area__on { display: inline-flex; align-items: center; gap: 6px; color: var(--sys-dim); }
+.gdc-email-page .em-sys-area__on::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.7; }
+.gdc-email-page .em-sys-area__on.is-on { color: var(--sys-on); }
+.gdc-email-page .em-sys-area__on.is-on::before { opacity: 1; box-shadow: 0 0 8px rgba(43, 245, 160, 0.7); }
+.gdc-email-page .em-sys-area__chev {
+    position: absolute; top: 12px; right: 12px; display: grid; place-items: center;
+    width: 24px; height: 24px; border-radius: 999px;
+    color: var(--sys-mute); background: rgba(255, 255, 255, 0.05); border: 1px solid var(--sys-line);
+    transform: translateZ(22px);
+    transition: transform 0.55s var(--sys-spring), color 0.3s, background 0.3s, border-color 0.3s;
+}
+.gdc-email-page .em-sys-area__chev svg { width: 13px; height: 13px; display: block; }
+
+/* Wide panels: room for the count and the "on" count side by side. */
+@container em-sys (min-width: 1240px) {
+    .gdc-email-page .em-sys__areas { gap: 12px; }
+    .gdc-email-page .em-sys .em-sys-area { padding: 16px 14px 15px; }
+    .gdc-email-page .em-sys-area__icon { width: 44px; height: 44px; border-radius: 14px; }
+    .gdc-email-page .em-sys-area__meta { flex-direction: row; flex-wrap: wrap; gap: 4px 10px; }
+}
+/* Small laptops: still one row, with a smaller icon and chevron. */
+@container em-sys (max-width: 999px) {
+    .gdc-email-page .em-sys .em-sys-area { padding: 12px 10px 12px; gap: 12px; }
+    .gdc-email-page .em-sys-area__icon { width: 36px; height: 36px; border-radius: 12px; }
+    .gdc-email-page .em-sys-area__icon svg { width: 18px; height: 18px; }
+    .gdc-email-page .em-sys-area__chev { top: 10px; right: 10px; width: 20px; height: 20px; }
+    .gdc-email-page .em-sys-area__chev svg { width: 11px; height: 11px; }
+}
+/* Narrow panels (tablets): two rows of four. */
+@container em-sys (max-width: 819px) {
+    .gdc-email-page .em-sys__areas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .gdc-email-page .em-sys-area__label { font-size: 14px; }
+}
+/* Phones: two a row, icon beside the name. */
+@container em-sys (max-width: 479px) {
+    .gdc-email-page .em-sys__areas { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .gdc-email-page .em-sys .em-sys-area { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; padding: 11px 34px 11px 11px; border-radius: 16px; }
+    .gdc-email-page .em-sys-area__text { flex: 1 1 auto; }
+    .gdc-email-page .em-sys-area__icon { flex: none; width: 36px; height: 36px; border-radius: 11px; }
+    .gdc-email-page .em-sys-area__icon svg { width: 18px; height: 18px; }
+    .gdc-email-page .em-sys-area__chev { top: 50%; right: 8px; width: 22px; height: 22px; margin-top: -11px; }
+    .gdc-email-page .em-sys .em-sys-area[aria-expanded="true"]::after { height: 10px; }
+}
+
+/* Hover / focus */
+.gdc-email-page .em-sys .em-sys-area:hover,
+.gdc-email-page .em-sys .em-sys-area:focus-visible {
+    --lift: -5px;
+    border-color: color-mix(in srgb, var(--em-sys-acc) 42%, var(--sys-line));
+    box-shadow: 0 26px 52px -26px color-mix(in srgb, var(--em-sys-acc) 60%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.gdc-email-page .em-sys .em-sys-area:focus-visible { outline: 2px solid var(--em-sys-acc); outline-offset: 4px; }
+.gdc-email-page .em-sys .em-sys-area:hover::before,
+.gdc-email-page .em-sys .em-sys-area:focus-visible::before { opacity: 1; animation-play-state: running; }
+.gdc-email-page .em-sys-area:hover .em-sys-area__spot,
+.gdc-email-page .em-sys-area:focus-visible .em-sys-area__spot { opacity: 1; }
+.gdc-email-page .em-sys-area:hover .em-sys-area__spot::after { animation: em-sys-shine 1.2s var(--sys-out) both; }
+.gdc-email-page .em-sys-area:hover .em-sys-area__icon,
+.gdc-email-page .em-sys-area:focus-visible .em-sys-area__icon {
+    transform: translateZ(30px) translateY(-2px) scale(1.08) rotate(-5deg);
+    box-shadow: 0 12px 28px -8px color-mix(in srgb, var(--em-sys-acc) 70%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.gdc-email-page .em-sys-area:hover .em-sys-area__icon svg * { animation: em-sys-draw 0.95s var(--sys-out) both; }
+.gdc-email-page .em-sys-area:hover .em-sys-area__chev { transform: translateZ(26px) translateY(2px); color: var(--sys-ink); border-color: var(--sys-line-2); }
+.gdc-email-page .em-sys .em-sys-area:active { --press: 0.975; --lift: -2px; transition-duration: 0.15s; }
+
+/* Open tile */
+.gdc-email-page .em-sys .em-sys-area[aria-expanded="true"] {
+    --lift: -5px;
+    border-color: transparent;
+    background:
+        radial-gradient(130% 100% at 50% 0%, color-mix(in srgb, var(--em-sys-acc) 24%, transparent), transparent 72%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015));
+    box-shadow: 0 28px 60px -28px color-mix(in srgb, var(--em-sys-acc) 75%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+.gdc-email-page .em-sys .em-sys-area[aria-expanded="true"]::before { opacity: 1; animation-play-state: running; animation-duration: 6s; }
+.gdc-email-page .em-sys .em-sys-area[aria-expanded="true"]::after { height: 18px; transition-delay: 0.12s; }
+.gdc-email-page .em-sys-area[aria-expanded="true"] .em-sys-area__spot { opacity: 0.8; }
+.gdc-email-page .em-sys-area[aria-expanded="true"] .em-sys-area__label { color: #fff; }
+.gdc-email-page .em-sys-area[aria-expanded="true"] .em-sys-area__icon {
+    color: #0b0e14; border-color: transparent;
+    background: linear-gradient(145deg, var(--em-sys-acc), var(--em-sys-acc2));
+    box-shadow: 0 12px 30px -8px color-mix(in srgb, var(--em-sys-acc) 85%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.gdc-email-page .em-sys-area[aria-expanded="true"] .em-sys-area__chev {
+    transform: translateZ(26px) rotate(180deg);
+    color: var(--em-sys-acc); border-color: color-mix(in srgb, var(--em-sys-acc) 45%, transparent);
+    background: color-mix(in srgb, var(--em-sys-acc) 14%, transparent);
+}
+/* While a list is open, the other tiles step back until hovered. */
+.gdc-email-page .em-sys.has-open .em-sys-area:not([aria-expanded="true"]) { opacity: 0.6; filter: saturate(0.55); }
+.gdc-email-page .em-sys.has-open .em-sys-area:not([aria-expanded="true"]):hover,
+.gdc-email-page .em-sys.has-open .em-sys-area:not([aria-expanded="true"]):focus-visible { opacity: 1; filter: none; }
+
+/* ── Drawer ─────────────────────────────────────────────────────────────── */
+.gdc-email-page .em-sys__drawer {
+    --em-sys-tint: #6ec1e4;
+    position: relative; height: 0; overflow: hidden; visibility: hidden;
+    padding: 0 2px; margin: 0 -2px;
+    transition: height 0.66s var(--sys-out), visibility 0s linear 0.66s, --em-sys-tint 0.6s ease, --em-sys-beam 0.7s var(--sys-out);
+}
+.gdc-email-page .em-sys__drawer.is-open {
+    visibility: visible;
+    transition: height 0.66s var(--sys-out), visibility 0s linear 0s, --em-sys-tint 0.6s ease, --em-sys-beam 0.7s var(--sys-out);
+}
+.gdc-email-page .em-sys__drawer-inner {
+    position: relative; margin: 20px 0 8px; padding: 22px 22px 20px;
+    border-radius: 24px;
+    border: 1px solid color-mix(in srgb, var(--em-sys-tint) 24%, var(--sys-line));
+    background:
+        radial-gradient(620px 240px at var(--em-sys-beam) -60px, color-mix(in srgb, var(--em-sys-tint) 15%, transparent), transparent 72%),
+        linear-gradient(180deg, rgba(17, 22, 35, 0.94), rgba(9, 12, 20, 0.96));
+    box-shadow: 0 34px 80px -46px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    transform-origin: 50% 0;
+    transform: translateY(-16px) scale(0.985); opacity: 0;
+    transition: transform 0.66s var(--sys-out), opacity 0.45s var(--sys-out), border-color 0.6s;
+}
+.gdc-email-page .em-sys__drawer.is-open .em-sys__drawer-inner { transform: none; opacity: 1; }
+/* Light along the drawer's top edge, centred under the open tile. */
+.gdc-email-page .em-sys__drawer-inner::before {
+    content: ''; position: absolute; top: -1px; left: 24px; right: 24px; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--em-sys-tint), transparent) no-repeat;
+    background-size: 360px 1px;
+    background-position: calc(var(--em-sys-beam) - 204px) 0;
+    filter: drop-shadow(0 0 6px var(--em-sys-tint));
+    opacity: 0; transition: opacity 0.5s 0.15s;
+}
+.gdc-email-page .em-sys__drawer.is-open .em-sys__drawer-inner::before { opacity: 1; }
+
+/* ── One area's list ────────────────────────────────────────────────────── */
+.gdc-email-page .em-sys-list[hidden] { display: none !important; }
+.gdc-email-page .em-sys-list__head {
+    display: flex; align-items: center; gap: 14px;
+    margin: 0 0 18px; padding: 0 0 18px; border-bottom: 1px solid var(--sys-line);
+}
+.gdc-email-page .em-sys-list__icon {
+    flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px;
+    color: #0b0e14; background: linear-gradient(145deg, var(--em-sys-acc), var(--em-sys-acc2));
+    box-shadow: 0 10px 26px -10px color-mix(in srgb, var(--em-sys-acc) 80%, transparent);
+}
+.gdc-email-page .em-sys-list__icon svg { width: 20px; height: 20px; display: block; }
+.gdc-email-page .em-sys-list__titles { min-width: 0; }
+.gdc-email-page .em-sys-list__title {
+    margin: 0; padding: 0; font-family: var(--sys-head); font-size: 21px; line-height: 1.2; font-weight: 700;
+    letter-spacing: -0.005em; color: #fff;
+}
+.gdc-email-page .em-sys-list__blurb { margin: 3px 0 0; color: var(--sys-mute); font-size: 13px; line-height: 1.5; }
+.gdc-email-page .em-sys .em-sys-list__close {
+    all: unset; box-sizing: border-box; flex: none; margin-left: auto;
+    display: grid; place-items: center; width: 36px; height: 36px; border-radius: 999px; cursor: pointer;
+    color: var(--sys-mute); border: 1px solid var(--sys-line); background: rgba(255, 255, 255, 0.03);
+    transition: transform 0.5s var(--sys-spring), color 0.25s, background 0.25s, border-color 0.25s;
+}
+.gdc-email-page .em-sys .em-sys-list__close:hover { transform: rotate(90deg); color: #fff; background: rgba(255, 255, 255, 0.07); border-color: var(--sys-line-2); }
+.gdc-email-page .em-sys .em-sys-list__close:focus-visible { outline: 2px solid var(--em-sys-acc); outline-offset: 2px; }
+.gdc-email-page .em-sys-list__close svg { width: 16px; height: 16px; display: block; }
+
+.gdc-email-page .em-sys-list__items {
+    list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: 8px;
+    perspective: 1400px;
+}
+.gdc-email-page .em-sys-group {
+    display: flex; align-items: center; gap: 14px; margin: 16px 0 4px; padding: 0 2px;
+    font: 600 10.5px/1 var(--sys-mono); letter-spacing: 0.2em; text-transform: uppercase; color: var(--sys-mute);
+}
+.gdc-email-page .em-sys-group:first-child { margin-top: 0; }
+.gdc-email-page .em-sys-group::after {
+    content: ''; flex: 1; height: 1px; transform-origin: 0 50%;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--em-sys-acc) 50%, transparent), transparent 80%);
+}
+
+.gdc-email-page .em-sys-item {
+    position: relative; overflow: hidden;
+    display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 12px 16px;
+    margin: 0; padding: 14px 14px 14px 18px;
+    border: 1px solid var(--sys-line); border-radius: 16px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.012));
+    transition: border-color 0.3s, background 0.35s, transform 0.5s var(--sys-out), box-shadow 0.5s var(--sys-out);
+}
+/* Accent bar that grows on hover */
+.gdc-email-page .em-sys-item::before {
+    content: ''; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0;
+    background: linear-gradient(var(--em-sys-acc), var(--em-sys-acc2));
+    transform: scaleY(0); transition: transform 0.5s var(--sys-out);
+}
+/* Glint that crosses each row as it lands */
+.gdc-email-page .em-sys-item::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(100deg, transparent 28%, color-mix(in srgb, var(--em-sys-acc) 16%, transparent) 46%, rgba(255, 255, 255, 0.09) 50%, transparent 66%);
+    transform: translateX(-110%); opacity: 0;
+}
+.gdc-email-page .em-sys-item:hover {
+    transform: translateX(4px);
+    border-color: color-mix(in srgb, var(--em-sys-acc) 36%, var(--sys-line));
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
+    box-shadow: 0 16px 36px -24px color-mix(in srgb, var(--em-sys-acc) 65%, transparent);
+}
+.gdc-email-page .em-sys-item:hover::before { transform: scaleY(1); }
+.gdc-email-page .em-sys-item__dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--sys-dim); box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.16);
+    transition: background 0.4s, box-shadow 0.4s;
+}
+.gdc-email-page .em-sys-item.is-on .em-sys-item__dot { background: var(--sys-on); box-shadow: 0 0 0 3px rgba(43, 245, 160, 0.14), 0 0 12px rgba(43, 245, 160, 0.55); }
+.gdc-email-page .em-sys-item__main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.gdc-email-page .em-sys-item__title { font-size: 14.5px; font-weight: 600; line-height: 1.35; color: var(--sys-ink); }
+.gdc-email-page .em-sys-item__desc {
+    font-size: 12.5px; line-height: 1.5; color: var(--sys-mute);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.gdc-email-page .em-sys-item__subject {
+    margin-top: 2px; font: 400 11.5px/1.5 var(--sys-mono); color: #8591a6;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.gdc-email-page .em-sys-item__subject b { margin-right: 6px; font-weight: 600; font-size: 9.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--sys-dim); }
+.gdc-email-page .em-sys-item__side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.gdc-email-page .em-sys-item__to {
+    display: inline-flex; align-items: center; gap: 7px; max-width: 230px; padding: 6px 11px;
+    border-radius: 999px; border: 1px solid var(--sys-line); background: rgba(255, 255, 255, 0.035);
+    font-size: 12px; line-height: 1.2; color: var(--sys-mute);
+}
+.gdc-email-page .em-sys-item__to svg { flex: none; width: 13px; height: 13px; color: var(--em-sys-acc); }
+.gdc-email-page .em-sys-item__to span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gdc-email-page .em-sys-status {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 44px; padding: 6px 10px;
+    border-radius: 999px; font: 600 10.5px/1 var(--sys-mono); letter-spacing: 0.14em; text-transform: uppercase;
+    transition: color 0.3s, background 0.3s, border-color 0.3s;
+}
+.gdc-email-page .em-sys-status.is-on { color: var(--sys-on); background: rgba(43, 245, 160, 0.1); border: 1px solid rgba(43, 245, 160, 0.3); }
+.gdc-email-page .em-sys-status.is-off { color: #a3aec0; background: rgba(148, 163, 184, 0.08); border: 1px solid rgba(148, 163, 184, 0.22); }
+.gdc-email-page .em-sys .em-sys-item__cfg {
+    all: unset; box-sizing: border-box; position: relative; overflow: hidden;
+    display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 999px; cursor: pointer;
+    font-size: 12.5px; font-weight: 600; line-height: 1.2; color: var(--sys-ink); white-space: nowrap;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid color-mix(in srgb, var(--em-sys-acc) 42%, var(--sys-line));
+    transition: background 0.3s, color 0.3s, border-color 0.3s, box-shadow 0.45s var(--sys-out), transform 0.45s var(--sys-spring);
+}
+.gdc-email-page .em-sys .em-sys-item__cfg svg { flex: none; width: 14px; height: 14px; display: block; transition: transform 0.55s var(--sys-spring); }
+.gdc-email-page .em-sys .em-sys-item__cfg:hover,
+.gdc-email-page .em-sys .em-sys-item__cfg:focus-visible {
+    color: #0b0e14; border-color: transparent;
+    background: linear-gradient(135deg, var(--em-sys-acc), var(--em-sys-acc2));
+    box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--em-sys-acc) 80%, transparent);
+    transform: translateY(-1px);
+}
+.gdc-email-page .em-sys .em-sys-item__cfg:hover svg { transform: rotate(-14deg) scale(1.15); }
+.gdc-email-page .em-sys .em-sys-item__cfg:active { transform: scale(0.96); transition-duration: 0.12s; }
+.gdc-email-page .em-sys .em-sys-item__cfg:focus-visible { outline: 2px solid var(--em-sys-acc); outline-offset: 2px; }
+
+/* ── Entrance (staggered) ───────────────────────────────────────────────── */
+.gdc-email-page .em-sys-list.is-entering .em-sys-anim {
+    animation: em-sys-in 0.8s var(--sys-out) both;
+    animation-delay: calc(var(--i, 0) * 42ms + var(--em-sys-base, 150ms));
+}
+.gdc-email-page .em-sys-list.is-entering .em-sys-list__icon { animation: em-sys-pop 0.85s var(--sys-spring) both; animation-delay: calc(var(--em-sys-base, 150ms) + 30ms); }
+.gdc-email-page .em-sys-list.is-entering .em-sys-list__title { animation: em-sys-title 1s var(--sys-out) both; animation-delay: calc(var(--em-sys-base, 150ms) + 50ms); }
+.gdc-email-page .em-sys-list.is-entering .em-sys-group::after {
+    animation: em-sys-line 0.9s var(--sys-out) both;
+    animation-delay: calc(var(--i, 0) * 42ms + var(--em-sys-base, 150ms) + 110ms);
+}
+.gdc-email-page .em-sys-list.is-entering .em-sys-item::after {
+    animation: em-sys-glint 1.15s var(--sys-out) both;
+    animation-delay: calc(var(--i, 0) * 42ms + var(--em-sys-base, 150ms) + 210ms);
+}
+.gdc-email-page .em-sys-list.is-entering .em-sys-item__dot {
+    animation: em-sys-ping 0.9s var(--sys-spring) both;
+    animation-delay: calc(var(--i, 0) * 42ms + var(--em-sys-base, 150ms) + 270ms);
+}
+
+/* ── Exit: the same motion reversed (rises and dissolves), quicker ──────── */
+.gdc-email-page .em-sys-list.is-leaving .em-sys-anim {
+    animation: em-sys-out 0.3s var(--sys-in) both;
+    animation-delay: calc(var(--o, 0) * 16ms);
+}
+.gdc-email-page .em-sys-list.is-leaving { pointer-events: none; }
+
+@keyframes em-sys-spin { to { --em-sys-ang: 360deg; } }
+@keyframes em-sys-shine {
+    0% { transform: translateX(-130%); opacity: 0; }
+    20% { opacity: 1; }
+    100% { transform: translateX(130%); opacity: 0; }
+}
+@keyframes em-sys-draw {
+    from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+    to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+@keyframes em-sys-in {
+    0% { opacity: 0; transform: translate3d(0, 26px, 0) rotateX(12deg) scale(0.975); filter: blur(10px); }
+    55% { opacity: 1; filter: blur(0); }
+    100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes em-sys-out {
+    0% { opacity: 1; transform: none; filter: none; }
+    100% { opacity: 0; transform: translate3d(0, -14px, 0) rotateX(-8deg) scale(0.98); filter: blur(8px); }
+}
+@keyframes em-sys-pop {
+    0% { opacity: 0; transform: scale(0.4) rotate(-28deg); }
+    100% { opacity: 1; transform: none; }
+}
+@keyframes em-sys-title {
+    0% { opacity: 0; letter-spacing: 0.16em; filter: blur(6px); }
+    100% { opacity: 1; letter-spacing: -0.005em; filter: none; }
+}
+@keyframes em-sys-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes em-sys-glint {
+    0% { transform: translateX(-110%); opacity: 0; }
+    25% { opacity: 1; }
+    100% { transform: translateX(110%); opacity: 0; }
+}
+@keyframes em-sys-ping {
+    0% { transform: scale(0); }
+    60% { transform: scale(1.5); }
+    100% { transform: scale(1); }
+}
+
+/* ── Small screens ──────────────────────────────────────────────────────── */
+@media (max-width: 782px) {
+    .gdc-email-page .em-sys__drawer-inner { margin-top: 14px; padding: 16px 14px; border-radius: 18px; }
+    .gdc-email-page .em-sys-list__title { font-size: 18px; }
+    .gdc-email-page .em-sys-item { grid-template-columns: 10px minmax(0, 1fr); padding: 12px 12px 12px 14px; }
+    .gdc-email-page .em-sys-item__side { grid-column: 2; flex-wrap: wrap; justify-content: flex-start; }
+    .gdc-email-page .em-sys .em-sys-item__cfg { margin-left: auto; }
+    .gdc-email-page .em-sys-item:hover { transform: none; }
+}
+
+/* ── Reduced motion: no movement, blur or spin; short fades only ────────── */
+@media (prefers-reduced-motion: reduce) {
+    .gdc-email-page .em-sys .em-sys-area,
+    .gdc-email-page .em-sys .em-sys-area:hover,
+    .gdc-email-page .em-sys .em-sys-area[aria-expanded="true"] { transform: none; }
+    .gdc-email-page .em-sys .em-sys-area::before { animation: none; }
+    .gdc-email-page .em-sys-area:hover .em-sys-area__spot::after,
+    .gdc-email-page .em-sys-area:hover .em-sys-area__icon svg * { animation: none; }
+    .gdc-email-page .em-sys-area:hover .em-sys-area__icon,
+    .gdc-email-page .em-sys-area:focus-visible .em-sys-area__icon { transform: none; }
+    .gdc-email-page .em-sys-item:hover { transform: none; }
+    .gdc-email-page .em-sys__drawer,
+    .gdc-email-page .em-sys__drawer.is-open,
+    .gdc-email-page .em-sys__drawer-inner { transition-duration: 0.01ms; }
+    .gdc-email-page .em-sys__drawer-inner { transform: none; }
+    .gdc-email-page .em-sys-list.is-entering .em-sys-anim,
+    .gdc-email-page .em-sys-list.is-entering .em-sys-list__icon,
+    .gdc-email-page .em-sys-list.is-entering .em-sys-list__title { animation: em-sys-fade 0.2s ease both; animation-delay: 0ms; }
+    .gdc-email-page .em-sys-list.is-entering .em-sys-group::after,
+    .gdc-email-page .em-sys-list.is-entering .em-sys-item::after,
+    .gdc-email-page .em-sys-list.is-entering .em-sys-item__dot { animation: none; }
+    .gdc-email-page .em-sys-list.is-leaving .em-sys-anim { animation: em-sys-fade 0.15s ease reverse both; animation-delay: 0ms; }
+}
+@keyframes em-sys-fade { from { opacity: 0; } to { opacity: 1; } }

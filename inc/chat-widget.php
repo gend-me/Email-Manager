@@ -96,6 +96,11 @@ add_action('rest_api_init', function () {
         'callback'            => 'em_chat_rest_notices',
         'permission_callback' => 'em_chat_perm_logged_in',
     ));
+    register_rest_route('em/v1', '/chat/identities', array(
+        'methods'             => WP_REST_Server::READABLE,
+        'callback'            => 'em_chat_rest_identities',
+        'permission_callback' => 'em_chat_perm_logged_in',
+    ));
     register_rest_route('em/v1', '/chat/unread-count', array(
         'methods'             => WP_REST_Server::READABLE,
         'callback'            => 'em_chat_rest_unread_count',
@@ -110,6 +115,80 @@ add_action('rest_api_init', function () {
 
 function em_chat_perm_logged_in() {
     return is_user_logged_in() && function_exists('bp_is_active') && bp_is_active('messages');
+}
+
+/**
+ * Chat identities the current user may read and answer as (owner request 2026-11-20): themselves, the AI agents of
+ * the Web App connected to this site (site admins; on the hub's main site only network admins — the same set the
+ * e-mail inbox switcher lists, em_inbox_admin_listed_addresses()), and people who shared their inbox with them
+ * (inbox grants; 'read_send' lets them reply too).
+ *
+ * @return array user_id => array(user_id, display_name, avatar_url, email, kind self|agent|shared, can_send)
+ */
+function em_chat_identities() {
+    static $cache = array(); // per user: a request can switch users (cron, CLI, tests)
+    $me = wp_get_current_user();
+    if (! $me || ! $me->ID) return array();
+    if (isset($cache[$me->ID])) return $cache[$me->ID];
+    $memo = array();
+    $add = function ($uid, $kind, $can_send) use (&$memo) {
+        $uid = (int) $uid;
+        if ($uid <= 0 || isset($memo[$uid])) return;
+        $u = get_userdata($uid);
+        if (! $u) return;
+        $memo[$uid] = array(
+            'user_id'      => $uid,
+            'display_name' => html_entity_decode((string) ($u->display_name ?: $u->user_login), ENT_QUOTES, 'UTF-8'),
+            'avatar_url'   => get_avatar_url($uid, array('size' => 64)),
+            'email'        => (string) (get_user_meta($uid, 'em_inbox_address', true) ?: $u->user_email),
+            'kind'         => $kind,
+            'can_send'     => (bool) $can_send,
+        );
+    };
+    $add($me->ID, 'self', true);
+    if (function_exists('em_inbox_grants_received_by')) {
+        foreach ((array) em_inbox_grants_received_by((int) $me->ID) as $g) {
+            $add($g['owner_user_id'] ?? 0, 'shared', ($g['scope'] ?? '') === 'read_send');
+        }
+    }
+    if (current_user_can('manage_options') && function_exists('em_inbox_admin_listed_addresses')) {
+        $agents = array();
+        foreach (em_inbox_admin_listed_addresses() as $owner_id) {
+            if ($owner_id > 0 && em_chat_user_is_agent($owner_id)) $agents[] = (int) $owner_id;
+        }
+        foreach (array_unique($agents) as $aid) $add($aid, 'agent', true);
+    }
+    $memo = (array) apply_filters('em_chat_identities', $memo, (int) $me->ID);
+    $cache[$me->ID] = $memo;
+    return $memo;
+}
+
+/**
+ * The user a chat request acts as: the `as_user` parameter when it is one of em_chat_identities(), otherwise the
+ * caller. Returns WP_Error (403) for an identity the caller may not use, or may only read when $send is true.
+ */
+function em_chat_acting_uid(WP_REST_Request $r, $send = false) {
+    $me = get_current_user_id();
+    $as = (int) $r->get_param('as_user');
+    if ($as <= 0 || $as === $me) return $me;
+    $ids = em_chat_identities();
+    if (! isset($ids[$as])) {
+        return new WP_Error('em_chat_identity_forbidden', 'You cannot use that inbox.', array('status' => 403));
+    }
+    if ($send && empty($ids[$as]['can_send'])) {
+        return new WP_Error('em_chat_identity_read_only', 'That inbox is shared with you read-only.', array('status' => 403));
+    }
+    return $as;
+}
+
+/** GET /chat/identities — the inbox picker for the Messages tab. */
+function em_chat_rest_identities(WP_REST_Request $r) {
+    $rows = array_values(em_chat_identities());
+    foreach ($rows as &$row) {
+        $row['unread'] = function_exists('messages_get_unread_count') ? (int) messages_get_unread_count($row['user_id']) : 0;
+    }
+    unset($row);
+    return rest_ensure_response(array('items' => $rows));
 }
 
 /* -------------------------------------------------------------------------
@@ -231,8 +310,18 @@ function em_chat_thread_summary($thread_id, $for_user_id, $thread = null) {
         }
     }
 
+    $acting = ((int) $for_user_id !== get_current_user_id()) ? (int) $for_user_id : 0;
+    $as     = null;
+    if ($acting) {
+        $ids = function_exists('em_chat_identities') ? em_chat_identities() : array();
+        $as  = isset($ids[$acting]) ? $ids[$acting] : null;
+    }
     return array(
         'id'          => (int) $thread_id,
+        'as_user'     => $acting,
+        'as_name'     => $as ? $as['display_name'] : null,
+        'as_avatar'   => $as ? $as['avatar_url'] : null,
+        'as_can_send' => $as ? (bool) $as['can_send'] : true,
         'starred'     => $starred,
         'subject'     => $last ? wp_strip_all_tags((string) $last->subject) : '',
         'last_message_excerpt' => $last ? mb_substr(wp_strip_all_tags((string) $last->message), 0, 140) : '',
@@ -282,7 +371,9 @@ function em_chat_message_to_array($message, $for_user_id) {
 function em_chat_rest_list_threads(WP_REST_Request $r) {
     $u = wp_get_current_user();
     if (! $u || ! $u->ID) return new WP_Error('em_chat_no_user', 'Login required', array('status' => 401));
-    $uid    = (int) $u->ID;
+    if ((string) $r->get_param('as_user') === 'all') return em_chat_rest_list_threads_all($r);
+    $uid = em_chat_acting_uid($r);
+    if (is_wp_error($uid)) return $uid;
     $limit  = max(1, min(50, (int) $r->get_param('limit') ?: 25));
     $offset = max(0, (int) $r->get_param('offset'));
 
@@ -313,10 +404,62 @@ function em_chat_rest_list_threads(WP_REST_Request $r) {
     ));
 }
 
+/**
+ * GET /chat/threads?as_user=all — one list across every identity the caller may use (em_chat_identities()),
+ * newest first. Each summary carries as_user so opening / replying acts as the right inbox.
+ */
+function em_chat_rest_list_threads_all(WP_REST_Request $r) {
+    if (! class_exists('BP_Messages_Thread') || ! method_exists('BP_Messages_Thread', 'get_current_threads_for_user')) {
+        return new WP_Error('em_chat_no_bp', 'BuddyPress messaging not active', array('status' => 500));
+    }
+    $box = sanitize_key((string) $r->get_param('box'));
+    if ($box === 'sent') $box = 'sentbox';
+    if (! in_array($box, array('inbox', 'sentbox', 'starred'), true)) $box = 'inbox';
+    $limit = max(1, min(50, (int) $r->get_param('limit') ?: 25));
+    $ids   = array_map('intval', array_keys(em_chat_identities()));
+    $pairs = array(); // [thread_id, identity]
+    $bp    = function_exists('buddypress') ? buddypress() : null;
+    if ($box !== 'starred' && $bp && ! empty($bp->messages->table_name_recipients) && ! empty($bp->messages->table_name_messages)) {
+        // One indexed query for the newest conversations across every inbox; only those get loaded in full.
+        global $wpdb;
+        $rt  = $bp->messages->table_name_recipients;
+        $mt  = $bp->messages->table_name_messages;
+        $in  = implode(',', $ids);
+        $box_sql = $box === 'sentbox'
+            ? "AND EXISTS (SELECT 1 FROM $mt s WHERE s.thread_id = r.thread_id AND s.sender_id = r.user_id)"
+            : 'AND r.sender_only = 0';
+        $rows = $wpdb->get_results($wpdb->prepare(
+            "SELECT r.thread_id, r.user_id, MAX(m.date_sent) AS last_at
+             FROM $rt r JOIN $mt m ON m.thread_id = r.thread_id
+             WHERE r.user_id IN ($in) AND r.is_deleted = 0 $box_sql
+             GROUP BY r.thread_id, r.user_id
+             ORDER BY last_at DESC LIMIT %d",
+            $limit
+        ));
+        foreach ((array) $rows as $row) $pairs[] = array((int) $row->thread_id, (int) $row->user_id);
+    } else {
+        foreach ($ids as $iid) {
+            $res = BP_Messages_Thread::get_current_threads_for_user(array(
+                'user_id' => $iid, 'box' => $box, 'limit' => 10, 'page' => 1,
+            ));
+            foreach ((array) ($res['threads'] ?? array()) as $th) $pairs[] = array((int) $th->thread_id, $iid);
+        }
+    }
+    $items = array();
+    foreach ($pairs as $p) {
+        $sum = em_chat_thread_summary($p[0], $p[1]);
+        if ($sum) $items[] = $sum;
+    }
+    usort($items, function ($a, $b) { return strcmp((string) $b['last_at'], (string) $a['last_at']); });
+    $items = array_slice($items, 0, $limit);
+    return rest_ensure_response(array('items' => $items, 'total' => count($items)));
+}
+
 function em_chat_rest_get_thread(WP_REST_Request $r) {
     $u = wp_get_current_user();
     if (! $u || ! $u->ID) return new WP_Error('em_chat_no_user', 'Login required', array('status' => 401));
-    $uid = (int) $u->ID;
+    $uid = em_chat_acting_uid($r);
+    if (is_wp_error($uid)) return $uid;
     $id  = (int) $r['id'];
 
     if (! class_exists('BP_Messages_Thread')) {
@@ -346,12 +489,15 @@ function em_chat_rest_get_thread(WP_REST_Request $r) {
 function em_chat_rest_mark_read(WP_REST_Request $r) {
     $u = wp_get_current_user();
     if (! $u || ! $u->ID) return new WP_Error('em_chat_no_user', 'Login required', array('status' => 401));
-    $uid = (int) $u->ID;
+    $uid = em_chat_acting_uid($r);
+    if (is_wp_error($uid)) return $uid;
     $id  = (int) $r['id'];
     if (function_exists('messages_check_thread_access') && ! messages_check_thread_access($id, $uid)) {
         return new WP_Error('em_chat_forbidden', 'No access to this thread', array('status' => 403));
     }
-    if (function_exists('messages_mark_thread_read')) {
+    if ($uid !== get_current_user_id() && class_exists('BP_Messages_Thread') && method_exists('BP_Messages_Thread', 'mark_as_read')) {
+        BP_Messages_Thread::mark_as_read($id, $uid);
+    } elseif (function_exists('messages_mark_thread_read')) {
         messages_mark_thread_read($id);
     }
     return rest_ensure_response(array('ok' => true));
@@ -360,7 +506,8 @@ function em_chat_rest_mark_read(WP_REST_Request $r) {
 function em_chat_rest_send_reply(WP_REST_Request $r) {
     $u = wp_get_current_user();
     if (! $u || ! $u->ID) return new WP_Error('em_chat_no_user', 'Login required', array('status' => 401));
-    $uid = (int) $u->ID;
+    $uid = em_chat_acting_uid($r, true);
+    if (is_wp_error($uid)) return $uid;
     $id  = (int) $r['id'];
 
     $body = $r->get_json_params();
@@ -392,7 +539,8 @@ function em_chat_rest_send_reply(WP_REST_Request $r) {
 function em_chat_rest_new_thread(WP_REST_Request $r) {
     $u = wp_get_current_user();
     if (! $u || ! $u->ID) return new WP_Error('em_chat_no_user', 'Login required', array('status' => 401));
-    $uid = (int) $u->ID;
+    $uid = em_chat_acting_uid($r, true);
+    if (is_wp_error($uid)) return $uid;
 
     $body = $r->get_json_params();
     if (! is_array($body)) $body = $r->get_params() ?: array();
@@ -547,7 +695,8 @@ function em_chat_thread_action_guard($thread_id, $uid) {
 }
 
 function em_chat_rest_star_thread(WP_REST_Request $r) {
-    $uid = get_current_user_id();
+    $uid = em_chat_acting_uid($r);
+    if (is_wp_error($uid)) return $uid;
     $id  = (int) $r['id'];
     $g   = em_chat_thread_action_guard($id, $uid);
     if (is_wp_error($g)) return $g;
@@ -566,7 +715,8 @@ function em_chat_rest_star_thread(WP_REST_Request $r) {
 }
 
 function em_chat_rest_unread_thread(WP_REST_Request $r) {
-    $uid = get_current_user_id();
+    $uid = em_chat_acting_uid($r);
+    if (is_wp_error($uid)) return $uid;
     $id  = (int) $r['id'];
     $g   = em_chat_thread_action_guard($id, $uid);
     if (is_wp_error($g)) return $g;
@@ -577,7 +727,8 @@ function em_chat_rest_unread_thread(WP_REST_Request $r) {
 }
 
 function em_chat_rest_delete_thread(WP_REST_Request $r) {
-    $uid = get_current_user_id();
+    $uid = em_chat_acting_uid($r);
+    if (is_wp_error($uid)) return $uid;
     $id  = (int) $r['id'];
     $g   = em_chat_thread_action_guard($id, $uid);
     if (is_wp_error($g)) return $g;
@@ -770,7 +921,9 @@ function em_chat_widget_enqueue() {
     // (window.emInboxMount(el) — no iframe), so its assets + config ride
     // along on every page for users who can access an inbox. WP dedupes
     // the handles with the messages-screen enqueue automatically.
-    $has_inbox = function_exists('em_inbox_user_has_inbox_access')
+    // Owner 2026-11-15: the widget's Email tab is for gend.me super admins only.
+    $has_inbox = is_super_admin()
+        && function_exists('em_inbox_user_has_inbox_access')
         && em_inbox_user_has_inbox_access(get_current_user_id());
     if ($has_inbox) {
         wp_enqueue_style(
@@ -813,6 +966,9 @@ function em_chat_widget_enqueue() {
         'currentUserName'  => $u->display_name ?: $u->user_login,
         'currentUserAvatar'=> get_avatar_url($u->ID, array('size' => 64)),
         'hasInbox'         => $has_inbox,
+        // Socials tab (2026-12-01): Instagram + Facebook DMs and comments (blog-manager BM_Inbox), owners on gend.me only for now.
+        'hasSocials'       => is_main_site() && class_exists('BM_Inbox') && BM_Inbox::user_can(),
+        'socialsRoot'      => esc_url_raw(rest_url('bm/v1/social-inbox/')),
     ));
 }
 

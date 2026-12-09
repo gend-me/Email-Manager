@@ -33,6 +33,25 @@
     var useEffect = wp.element.useEffect;
     var Fragment = wp.element.Fragment;
     var html = htm.bind(el);
+    var createPortal = wp.element.createPortal || null;
+    // Line icons for the chat widget's Email tab (2026-11-23 brand restyle; the admin page keeps its own look).
+    var EMW_ICO = {
+        all: '<path d="M4 13h4l1.5 2.5h5L16 13h4"/><path d="M5.5 5h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z"/>',
+        unread: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>',
+        starred: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+        snoozed: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.5M5 4 2.5 6.5M19 4l2.5 2.5"/>',
+        scheduled: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+        drafts: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+        archived: '<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>',
+        trashed: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>',
+        search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+        more: '<circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/>',
+        plus: '<path d="M12 5v14M5 12h14"/>',
+    };
+    function emwIco(name) {
+        return html`<svg class="emw-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+          stroke-linejoin="round" aria-hidden="true" focusable="false" dangerouslySetInnerHTML=${{ __html: EMW_ICO[name] || '' }}></svg>`;
+    }
     var apiFetch = wp.apiFetch;
     var inboxNonceMw = apiFetch.createNonceMiddleware(cfg.nonce);
     apiFetch.use(inboxNonceMw);
@@ -107,6 +126,80 @@
     }
 
     // ── REST helpers ────────────────────────────────────────────────────
+    // Styled confirmation dialog (owner 2026-11-20: no native confirm() boxes). Shared by the chat widget and the
+    // inbox; whichever loads first defines it. gendConfirm(message, { title, ok, cancel, danger }) -> Promise<boolean>.
+    if (!window.gendConfirm) {
+        window.gendConfirm = function (message, opts) {
+            opts = opts || {};
+            return new Promise(function (resolve) {
+                if (!document.getElementById('gend-confirm-css')) {
+                    var st = document.createElement('style');
+                    st.id = 'gend-confirm-css';
+                    st.textContent = ''
+                        + '.gend-confirm{border:0;padding:0;margin:auto;background:transparent;color:#e5e7eb;max-width:min(440px,calc(100vw - 32px));width:100%;height:fit-content;overflow:visible}'
+                        + '.gend-confirm::backdrop{background:rgba(5,6,12,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}'
+                        + '.gend-confirm-card{position:relative;padding:26px 24px 20px;border-radius:20px;border:1px solid rgba(182,8,201,.38);'
+                        + 'background:linear-gradient(160deg,rgba(182,8,201,.16) 0%,rgba(37,99,235,.10) 55%,rgba(10,12,20,0) 100%),#0d1018;'
+                        + 'box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.04) inset;font:400 14px/1.5 Inter,"Segoe UI",system-ui,sans-serif;'
+                        + 'animation:gendConfirmIn .22s cubic-bezier(.16,1,.3,1) both}'
+                        + '.gend-confirm.is-danger .gend-confirm-card{border-color:rgba(244,63,94,.42);background:linear-gradient(160deg,rgba(244,63,94,.16) 0%,rgba(182,8,201,.08) 55%,rgba(10,12,20,0) 100%),#0d1018}'
+                        + '.gend-confirm-ico{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;margin:0 0 14px;'
+                        + 'background:linear-gradient(135deg,#b608c9 0%,#2563eb 100%);box-shadow:0 6px 18px rgba(182,8,201,.35)}'
+                        + '.gend-confirm.is-danger .gend-confirm-ico{background:linear-gradient(135deg,#f43f5e 0%,#b608c9 100%);box-shadow:0 6px 18px rgba(244,63,94,.35)}'
+                        + '.gend-confirm-title{margin:0 0 6px;font-size:17px;font-weight:700;color:#fff;letter-spacing:.01em}'
+                        + '.gend-confirm-msg{margin:0;color:#aeb6c8;white-space:pre-line;overflow-wrap:anywhere}'
+                        + '.gend-confirm-acts{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;flex-wrap:wrap}'
+                        + '.gend-confirm-btn{appearance:none;cursor:pointer;border-radius:999px;padding:10px 20px;font:600 14px/1 Inter,"Segoe UI",system-ui,sans-serif;'
+                        + 'border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#e5e7eb;transition:background .15s ease,border-color .15s ease,transform .1s ease}'
+                        + '.gend-confirm-btn:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.24)}'
+                        + '.gend-confirm-btn:active{transform:scale(.97)}'
+                        + '.gend-confirm-btn:focus-visible{outline:2px solid #e879f9;outline-offset:2px}'
+                        + '.gend-confirm-btn.is-ok{border-color:transparent;color:#fff;background:linear-gradient(135deg,#b608c9 0%,#2563eb 100%);box-shadow:0 6px 18px rgba(182,8,201,.32)}'
+                        + '.gend-confirm.is-danger .gend-confirm-btn.is-ok{background:linear-gradient(135deg,#f43f5e 0%,#be123c 100%);box-shadow:0 6px 18px rgba(244,63,94,.32)}'
+                        + '.gend-confirm-btn.is-ok:hover{filter:brightness(1.08)}'
+                        + '@keyframes gendConfirmIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}'
+                        + '@media (prefers-reduced-motion:reduce){.gend-confirm-card{animation:none}}'
+                        + '@media (max-width:480px){.gend-confirm-acts{flex-direction:column-reverse}.gend-confirm-btn{width:100%;padding:13px 20px}}';
+                    document.head.appendChild(st);
+                }
+                var danger = !!opts.danger;
+                var dlg = document.createElement('dialog');
+                dlg.className = 'gend-confirm' + (danger ? ' is-danger' : '');
+                dlg.setAttribute('aria-labelledby', 'gend-confirm-t');
+                dlg.setAttribute('aria-describedby', 'gend-confirm-m');
+                var card = document.createElement('div'); card.className = 'gend-confirm-card';
+                var ico = document.createElement('div'); ico.className = 'gend-confirm-ico'; ico.setAttribute('aria-hidden', 'true'); ico.textContent = danger ? '🗑' : '?';
+                var h = document.createElement('h2'); h.className = 'gend-confirm-title'; h.id = 'gend-confirm-t'; h.textContent = opts.title || (danger ? 'Are you sure?' : 'Please confirm');
+                var p = document.createElement('p'); p.className = 'gend-confirm-msg'; p.id = 'gend-confirm-m'; p.textContent = String(message || '');
+                var acts = document.createElement('div'); acts.className = 'gend-confirm-acts';
+                var no = document.createElement('button'); no.type = 'button'; no.className = 'gend-confirm-btn'; no.textContent = opts.cancel || 'Cancel';
+                var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'gend-confirm-btn is-ok'; yes.textContent = opts.ok || (danger ? 'Delete' : 'OK');
+                acts.appendChild(no); acts.appendChild(yes);
+                card.appendChild(ico); card.appendChild(h); card.appendChild(p); card.appendChild(acts);
+                dlg.appendChild(card);
+                document.body.appendChild(dlg);
+                var done = false;
+                function finish(v) {
+                    if (done) return; done = true;
+                    try { dlg.close(); } catch (e) {}
+                    if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+                    resolve(v);
+                }
+                no.addEventListener('click', function () { finish(false); });
+                yes.addEventListener('click', function () { finish(true); });
+                dlg.addEventListener('cancel', function (e) { e.preventDefault(); finish(false); }); // Esc
+                dlg.addEventListener('click', function (e) { if (e.target === dlg) finish(false); }); // backdrop
+                if (typeof dlg.showModal === 'function') {
+                    dlg.showModal();
+                } else { // very old browsers: fall back to the native box
+                    finish(window.confirm(String(message || '')));
+                    return;
+                }
+                (danger ? no : yes).focus();
+            });
+        };
+    }
+
     function restGet(path) {
         // path is relative to the inbox root (e.g. 'threads?inbox=foo' or 'threads/3')
         return apiFetch({ url: cfg.restRoot + path, method: 'GET' });
@@ -444,11 +537,13 @@
         }
 
         function discard() {
-            if (! window.confirm('Remove your recovery email? Password-reset mail will go back to your primary address.')) return;
-            setBusy(true); setMsg(null);
-            apiFetch({ url: cfg.restRoot + 'recovery-email', method: 'DELETE' })
-                .then(function (d) { setBusy(false); setData(d); props.onChanged && props.onChanged(d); setMsg({ status: 'success', text: 'Recovery email cleared.' }); })
-                .catch(function (e) { setBusy(false); setMsg({ status: 'error', text: (e && e.message) || 'Delete failed' }); });
+            window.gendConfirm('Remove your recovery email? Password-reset mail will go back to your primary address.', { danger: true, ok: 'Remove' }).then(function (ok) {
+                if (!ok) return;
+                setBusy(true); setMsg(null);
+                apiFetch({ url: cfg.restRoot + 'recovery-email', method: 'DELETE' })
+                    .then(function (d) { setBusy(false); setData(d); props.onChanged && props.onChanged(d); setMsg({ status: 'success', text: 'Recovery email cleared.' }); })
+                    .catch(function (e) { setBusy(false); setMsg({ status: 'error', text: (e && e.message) || 'Delete failed' }); });
+            });
         }
 
         return html`
@@ -497,12 +592,29 @@
         var form = formState[0], setForm = formState[1];
         var busyState = useState(false); var busy = busyState[0], setBusy = busyState[1];
         var msgState = useState(null);   var msg  = msgState[0],  setMsg  = msgState[1];
+        // The site's mail domains (its own Web App domains on gend.me): pick a
+        // name + domain instead of typing a full address.
+        var domState = useState([]);     var domains = domState[0], setDomains = domState[1];
+        var pickState = useState({ local: '', domain: '' }); var pick = pickState[0], setPick = pickState[1];
+        useEffect(function () {
+            restGet('admin/domains').then(function (d) {
+                var list = (d && d.domains) || [];
+                setDomains(list);
+                if (list.length) {
+                    var first = list.filter(function (x) { return x.ready; })[0] || list[0];
+                    setPick({ local: '', domain: first.domain });
+                }
+            }).catch(function () { setDomains([]); });
+        }, []);
+        var usePicker = domains.length > 0 && form.mode === 'new_user';
+        var pickedDomain = domains.filter(function (x) { return x.domain === pick.domain; })[0];
         function set(k, v) { var o = {}; o[k] = v; setForm(Object.assign({}, form, o)); }
         var isNew = form.mode === 'new_user';
+        var email = usePicker ? (pick.local ? pick.local.trim().toLowerCase() + '@' + pick.domain : '') : form.email;
 
         function submit() {
             setBusy(true); setMsg(null);
-            apiFetch({ url: cfg.restRoot + 'admin/inboxes', method: 'POST', data: form })
+            apiFetch({ url: cfg.restRoot + 'admin/inboxes', method: 'POST', data: Object.assign({}, form, { email: email }) })
                 .then(function (res) {
                     setBusy(false);
                     if (res && res.created) {
@@ -513,6 +625,7 @@
                         setMsg({ status: 'success', text: 'Inbox ' + res.email + ' is ready — linked to the existing user.' });
                     }
                     setForm(Object.assign({}, form, { email: '', display_name: '' }));
+                    setPick(Object.assign({}, pick, { local: '' }));
                     props.onCreated && props.onCreated(res);
                 })
                 .catch(function (e) {
@@ -537,13 +650,32 @@
               ${seg('new_user', 'New user', 'Create an account')}
               ${seg('existing_user', 'Existing user', 'Use an account that exists')}
             </div>
-            <${TextControl}
-              label="Email address"
-              help=${isNew ? 'Becomes both the new user’s login email and their inbox address.' : 'Must match the email of an existing user (for example your own).'}
-              type="email"
-              value=${form.email}
-              onChange=${function (v) { set('email', v); }}
-              __nextHasNoMarginBottom=${true} />
+            ${usePicker ? html`
+              <label class="components-base-control__label em-inbox-addinbox-label">Email address</label>
+              <div style=${{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <input type="text" class="em-inbox-addinbox-select" style=${{ flex: '1 1 auto', minWidth: 0 }} placeholder="name"
+                  value=${pick.local}
+                  onInput=${function (e) { setPick(Object.assign({}, pick, { local: e.target.value.replace(/[^A-Za-z0-9._+-]/g, '') })); }} />
+                <span>@</span>
+                <select class="em-inbox-addinbox-select" style=${{ flex: '0 1 auto' }} value=${pick.domain}
+                  onChange=${function (e) { setPick(Object.assign({}, pick, { domain: e.target.value })); }}>
+                  ${domains.map(function (d) { return html`<option value=${d.domain}>${d.domain}${d.label ? ' — ' + d.label : ''}</option>`; })}
+                </select>
+              </div>
+              <p class="components-base-control__help">
+                ${pickedDomain && pickedDomain.ready === false
+                  ? 'This domain isn’t verified for email yet: the inbox is created now and starts sending and receiving once its DNS records are in (Email → Sending Settings).'
+                  : 'Becomes both the new user’s login email and their inbox address. It sends and receives as this domain.'}
+              </p>
+            ` : html`
+              <${TextControl}
+                label="Email address"
+                help=${isNew ? 'Becomes both the new user’s login email and their inbox address.' : 'Must match the email of an existing user (for example your own).'}
+                type="email"
+                value=${form.email}
+                onChange=${function (v) { set('email', v); }}
+                __nextHasNoMarginBottom=${true} />
+            `}
             ${isNew && html`
               <${TextControl}
                 label="Display name (optional)"
@@ -566,7 +698,7 @@
             ${msg && html`<${Notice} status=${msg.status} isDismissible=${false}>${msg.text}<//>`}
             <div class="em-inbox-composer-actions">
               <${Button} variant="tertiary" onClick=${props.onClose} disabled=${busy}>${msg && msg.status === 'success' ? 'Done' : 'Close'}<//>
-              <${Button} variant="primary" onClick=${submit} disabled=${busy || ! form.email}>
+              <${Button} variant="primary" onClick=${submit} disabled=${busy || ! email}>
                 ${busy ? html`<${Spinner} />` : (isNew ? 'Create inbox' : 'Link inbox')}
               <//>
             </div>
@@ -600,8 +732,10 @@
                 .catch(function (e) { setSaveErr((e && e.message) || 'grant failed'); });
         }
         function revoke(id) {
-            if (! window.confirm('Revoke this access? The other person will lose access immediately.')) return;
-            apiFetch({ url: cfg.restRoot + 'grants/' + id, method: 'DELETE' }).then(reload);
+            window.gendConfirm('Revoke this access? The other person will lose access immediately.', { danger: true, ok: 'Revoke' }).then(function (ok) {
+                if (!ok) return;
+                apiFetch({ url: cfg.restRoot + 'grants/' + id, method: 'DELETE' }).then(reload);
+            });
         }
 
         return html`
@@ -719,8 +853,10 @@
                 .catch(function (e) { alert((e && e.message) || 'save failed'); });
         }
         function remove(id) {
-            if (! window.confirm('Delete this filter?')) return;
-            apiFetch({ url: cfg.restRoot + 'filters/' + id, method: 'DELETE' }).then(reload);
+            window.gendConfirm('Delete this filter?', { danger: true, ok: 'Delete' }).then(function (ok) {
+                if (!ok) return;
+                apiFetch({ url: cfg.restRoot + 'filters/' + id, method: 'DELETE' }).then(reload);
+            });
         }
         function toggleEnabled(f) {
             apiFetch({
@@ -885,7 +1021,7 @@
             return function () { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
         }, [open]);
         return html`
-          <div class="em-inbox-owner-card-wrap" ref=${function (n) { rootRef.current = n; }}>
+          <div class=${'em-inbox-owner-card-wrap' + (props.inline ? ' is-inline' : '')} ref=${function (n) { rootRef.current = n; }}>
             <button
               type="button"
               class="em-inbox-owner-card ${open ? 'is-open' : ''} ${isAll ? 'is-all' : ''}"
@@ -1020,7 +1156,20 @@
         } catch (e) { /* no-op */ }
     }
 
-    function App() {
+    function App(props) {
+        var inWidget = !!(props && props.inWidget);
+        var wMenuState = useState(false);         var wMenu = wMenuState[0], setWMenu = wMenuState[1];
+        var listInfoState = useState(null);       var listInfo = listInfoState[0], setListInfo = listInfoState[1];
+        var feedApiRef = wp.element.useRef ? wp.element.useRef({}) : { current: {} };
+        var hdSlotState = useState(null);         var hdSlot = hdSlotState[0], setHdSlot = hdSlotState[1];
+        useEffect(function () { if (inWidget) setHdSlot(document.querySelector('.em-chat-panel .em-chat-panel-hdslot')); }, []);
+        useEffect(function () {
+            if (!wMenu) return;
+            function onDoc(e) { if (!e.target.closest || !e.target.closest('.em-inbox-wbar-more')) setWMenu(false); }
+            function onKey(e) { if (e.key === 'Escape') setWMenu(false); }
+            document.addEventListener('mousedown', onDoc); document.addEventListener('keydown', onKey);
+            return function () { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
+        }, [wMenu]);
         var inboxState = useState([]);            var inboxes = inboxState[0], setInboxes = inboxState[1];
         var selectedState = useState('');         var selected = selectedState[0], setSelected = selectedState[1];
         var threadState = useState(null);         var openThreadId = threadState[0], setOpenThreadId = threadState[1];
@@ -1300,14 +1449,54 @@
         var supportsAll = inboxes.length > 1;
         // Phone reading mode: the email gets the whole pane.
         var mobileReading = appNarrow && !!openThreadId;
+        // Chat widget Email tab on a wide screen (2026-11-23): rail with Compose, one slim toolbar above the list,
+        // the inbox picker in the window header. The admin page and phones keep the classic layout.
+        var wWide = inWidget && !appNarrow;
+        var wOwnerCard = wWide ? html`<${InboxOwnerCard} inline=${true} selectedRow=${selectedRow} inboxes=${inboxes} supportsAll=${supportsAll} onChoose=${chooseInbox} />` : null;
+        var wListing = !openThreadId && searchQ.length < 2 && filter !== 'scheduled' && filter !== 'drafts';
+        function wMenuItem(label, fn, on) {
+            return html`<button type="button" role="menuitem" class=${'em-inbox-wbar-mi' + (on ? ' is-on' : '')} onClick=${function () { setWMenu(false); fn(); }}>${label}</button>`;
+        }
+        var wToolbar = wWide ? html`
+          <div class="em-inbox-wbar">
+            ${wListing && listInfo && listInfo.shown > 0 && html`
+              <label class="em-inbox-wbar-sel">
+                <input type="checkbox" checked=${!!listInfo.allSel} onChange=${function () { feedApiRef.current.toggleAll && feedApiRef.current.toggleAll(); }} />
+                <span>Select</span>
+              </label>`}
+            <label class="em-inbox-wbar-search">
+              ${emwIco('search')}
+              <input type="search" placeholder="Search mail" aria-label="Search mail" value=${searchQ}
+                ref=${function (n) { if (n && searchInputRef) searchInputRef.current = n; }}
+                onInput=${function (e) { setSearchQ(e.target.value); if (openThreadId) setOpenThreadId(null); }} />
+            </label>
+            <button type="button" class="em-inbox-wbar-btn" title="Filter rules" onClick=${function () { setShowFilters(true); }}>Filters</button>
+            <span class="em-inbox-wbar-fill"></span>
+            ${wListing && listInfo && listInfo.total > 0 && html`<span class="em-inbox-wbar-count">1–${listInfo.shown} of ${listInfo.total}</span>`}
+            ${selected && html`<${NotificationBell} inbox=${selected} onClick=${function () { bumpTick(tick + 1); }} />`}
+            <div class="em-inbox-wbar-more">
+              <button type="button" class="em-inbox-wbar-icon" aria-label="More email tools" aria-haspopup="menu" aria-expanded=${wMenu ? 'true' : 'false'}
+                onClick=${function () { setWMenu(!wMenu); }}>${emwIco('more')}</button>
+              ${wMenu && html`
+                <div class="em-inbox-wbar-menu" role="menu">
+                  ${wMenuItem(vacationCfg && vacationCfg.enabled ? 'Vacation responder · on' : 'Vacation responder', function () { setShowVacation(true); }, vacationCfg && vacationCfg.enabled)}
+                  ${wMenuItem('Sharing', function () { setShowSharing(true); })}
+                  ${wMenuItem(recoveryData && recoveryData.confirmed ? 'Recovery email · set' : 'Recovery email', function () { setShowRecovery(true); }, !(recoveryData && recoveryData.confirmed))}
+                  ${wMenuItem('Manage labels', function () { setShowManageLabels(true); })}
+                  ${wMenuItem('Keyboard shortcuts', function () { setShowHelp(true); })}
+                </div>`}
+            </div>
+            ${!(hdSlot && createPortal) && wOwnerCard}
+          </div>` : null;
         return html`
-          ${!mobileReading && html`<${InboxOwnerCard}
+          ${!mobileReading && appNarrow && html`<${InboxOwnerCard}
             selectedRow=${selectedRow}
             inboxes=${inboxes}
             supportsAll=${supportsAll}
             onChoose=${chooseInbox} />`}
-          <div ref=${appRootRef} class=${'em-inbox' + (appNarrow ? ' em-inbox--mobile' : '') + (mobileReading ? ' is-reading' : '')}>
-            <div class=${'em-inbox-toolbar' + (toolsOpen ? ' is-tools-open' : '')} hidden=${mobileReading}>
+          <div ref=${appRootRef} class=${'em-inbox' + (appNarrow ? ' em-inbox--mobile' : '') + (mobileReading ? ' is-reading' : '') + (inWidget ? ' em-inbox--widget' : '') + (wWide ? ' em-inbox--wwide' : '')}>
+            ${wWide && hdSlot && createPortal ? createPortal(wOwnerCard, hdSlot) : null}
+            <div class=${'em-inbox-toolbar' + (toolsOpen ? ' is-tools-open' : '') + (!appNarrow ? ' has-owner-card' : '')} hidden=${mobileReading || wWide}>
               <${Button}
                 variant="primary"
                 onClick=${function () { setComposerProps({ from: selected, mode: 'new' }); }}
@@ -1362,6 +1551,12 @@
                        user still has the explicit filter tabs. */
                     bumpTick(tick + 1);
                 }} />`}
+              ${!appNarrow && !wWide && html`<${InboxOwnerCard}
+                inline=${true}
+                selectedRow=${selectedRow}
+                inboxes=${inboxes}
+                supportsAll=${supportsAll}
+                onChoose=${chooseInbox} />`}
             </div>
             <div class="em-inbox-body em-inbox-body--three-col">
               ${!mobileReading && html`<${LeftRail}
@@ -1377,7 +1572,11 @@
                 labels=${labels}
                 labelFilterId=${labelFilterId}
                 onLabelFilter=${setLabelFilterId}
-                onManageLabels=${function () { setShowManageLabels(true); }} />`}
+                onManageLabels=${function () { setShowManageLabels(true); }}
+                inWidget=${wWide}
+                onCompose=${function () { setComposerProps({ from: selected, mode: 'new' }); }}
+                onAddInbox=${cfg.isAdmin ? function () { setShowAddInbox(true); } : null} />`}
+              ${wToolbar}
               ${openThreadId
                 ? html`<${ThreadView}
                     threadId=${openThreadId}
@@ -1492,6 +1691,9 @@
                     }}
                     focusedThreadId=${focusedThreadId}
                     onFocusedChange=${setFocusedThreadId}
+                    inWidget=${wWide}
+                    onListInfo=${wWide ? setListInfo : null}
+                    apiRef=${feedApiRef}
                     refreshKey=${tick} />`
                 : null}
             </div>
@@ -1542,9 +1744,11 @@
                 .catch(function (e) { setErr((e && e.message) || 'Create failed'); setBusy(false); });
         }
         function remove(id) {
-            if (! window.confirm('Delete this label? Threads will lose this label.')) return;
-            apiFetch({ url: cfg.restRoot + 'labels/' + id, method: 'DELETE' })
-                .then(function () { props.onChanged && props.onChanged(); });
+            window.gendConfirm('Delete this label? Threads will lose this label.', { danger: true, ok: 'Delete' }).then(function (ok) {
+                if (!ok) return;
+                apiFetch({ url: cfg.restRoot + 'labels/' + id, method: 'DELETE' })
+                    .then(function () { props.onChanged && props.onChanged(); });
+            });
         }
         return html`
           <${Modal} title="Manage labels" onRequestClose=${props.onClose} className="em-inbox-labels-modal">
@@ -1928,8 +2132,70 @@
         var title = initial.mode === 'reply'   ? 'Reply'
                   : initial.mode === 'forward' ? 'Forward'
                   : 'New message';
+        var headActions = html`
+        <div class="em-inbox-composer-actions em-inbox-composer-head-actions">
+          <span class="em-inbox-draft-status" aria-live="polite" aria-atomic="true">
+            ${saveErr ? html`<span class="em-inbox-draft-err">⚠ ${saveErr}</span>`
+             : lastSaved ? html`<span title=${new Date(lastSaved).toLocaleString()}>${online ? '✓ Draft saved' : '✓ Draft cached locally'}</span>`
+             : null}
+          </span>
+          <div class="em-inbox-send-group">
+            <${Button} variant="primary"  onClick=${submit}        disabled=${sending || ((to.length + cc.length + bcc.length) === 0) || !bodyHtml.replace(/<[^>]*>/g,'').trim()}>
+              ${sending ? html`<${Spinner} />` : (sendAt ? 'Schedule send' : 'Send')}
+            <//>
+            <${Button} variant="primary" className="em-inbox-send-caret" onClick=${function () { setSchedMenu(!schedMenu); }} disabled=${sending} aria-label="Schedule send">▾<//>
+            ${schedMenu && html`
+              <div class="em-inbox-sched-menu">
+                ${(function () {
+                    // Slice 2mm: presets are computed in the WP-configured
+                    // user timezone (cfg.userTimezone), not the browser's.
+                    var presets = [];
+                    var now = new Date();
+                    // Day-of-week in user-tz for the "Monday morning" calc.
+                    var dowStr = new Intl.DateTimeFormat('en-US', { timeZone: cfg.userTimezone || 'UTC', weekday: 'short' }).format(now);
+                    var dowMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+                    var dow = dowMap[dowStr] || 0;
+                    var tomorrowSrc = new Date(now.getTime() + 86400000);
+                    var mondayDays = ((1 - dow) + 7) % 7; if (mondayDays === 0) mondayDays = 7;
+                    var mondaySrc  = new Date(now.getTime() + mondayDays * 86400000);
+                    var tomorrow9   = em_inbox_tz_aware_ts(tomorrowSrc, 9, 0);
+                    var monday9     = em_inbox_tz_aware_ts(mondaySrc,   9, 0);
+                    // Later-today: 4h from now, rounded to top of hour, in user-tz.
+                    var laterSrc = new Date(now.getTime() + 4 * 3600 * 1000);
+                    var laterHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: cfg.userTimezone || 'UTC', hour: '2-digit', hour12: false }).format(laterSrc));
+                    var laterToday = em_inbox_tz_aware_ts(laterSrc, laterHour % 24, 0);
+                    // Include Later-today only if it's still the same calendar day in user-tz and before 22:00.
+                    var todayDay = new Intl.DateTimeFormat('en-US', { timeZone: cfg.userTimezone || 'UTC', day: 'numeric' }).format(now);
+                    var laterDay = new Intl.DateTimeFormat('en-US', { timeZone: cfg.userTimezone || 'UTC', day: 'numeric' }).format(laterToday);
+                    if (todayDay === laterDay && laterHour < 22) {
+                        presets.push(['Later today', laterToday]);
+                    }
+                    presets.push(['Tomorrow morning', tomorrow9]);
+                    presets.push(['Monday morning', monday9]);
+                    return presets.map(function (p, i) {
+                        return html`<button key=${i} type="button" onClick=${function () { setSendAt(p[1].toISOString()); setSchedMenu(false); }}>${p[0]} <span class="em-sched-when">${em_inbox_fmt_tz(p[1], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short'})}</span></button>`;
+                    });
+                })()}
+                <div class="em-inbox-sched-custom">
+                  <label>Pick a date/time:</label>
+                  <input type="datetime-local" value=${customSched} onChange=${function (e) { setCustomSched(e.target.value); }} />
+                  <button type="button" class="components-button is-secondary" onClick=${function () {
+                      if (!customSched) { setErr('Please pick a date/time'); return; }
+                      var d = new Date(customSched);
+                      if (isNaN(d.getTime()) || d.getTime() <= Date.now()) { setErr('Scheduled time must be in the future'); return; }
+                      setSendAt(d.toISOString()); setSchedMenu(false); setErr(null);
+                  }}>Set custom</button>
+                </div>
+                ${sendAt && html`
+                  <button type="button" class="em-sched-clear" onClick=${function () { setSendAt(null); setSchedMenu(false); }}>↺ Send immediately instead</button>
+                `}
+              </div>
+            `}
+          </div>
+        </div>
+        `;
         return html`
-          <${Modal} title=${title} onRequestClose=${props.onClose} className="em-inbox-composer-modal">
+          <${Modal} title=${title} onRequestClose=${props.onClose} className="em-inbox-composer-modal" headerActions=${headActions}>
             <div
               class="em-inbox-composer-dropzone ${dragging ? 'is-dragging' : ''}"
               onDragOver=${onDragOver}
@@ -1997,67 +2263,6 @@
               onSaved=${function () { restGet('signature').then(function (d) { setSig((d && d.html) || ''); }); }} />`}
             ${err && html`<${Notice} status="error" isDismissible=${false}>${err}<//>`}
             ${! online && html`<${Notice} status="warning" isDismissible=${false}>You're offline. Your draft is saved locally and will sync when you're back online.<//>`}
-            <div class="em-inbox-composer-actions">
-              <span class="em-inbox-draft-status" aria-live="polite" aria-atomic="true">
-                ${saveErr ? html`<span class="em-inbox-draft-err">⚠ ${saveErr}</span>`
-                 : lastSaved ? html`<span title=${new Date(lastSaved).toLocaleString()}>${online ? '✓ Draft saved' : '✓ Draft cached locally'}</span>`
-                 : null}
-              </span>
-              <${Button} variant="tertiary" onClick=${props.onClose} disabled=${sending}>Cancel<//>
-              <div class="em-inbox-send-group">
-                <${Button} variant="primary"  onClick=${submit}        disabled=${sending || ((to.length + cc.length + bcc.length) === 0) || !bodyHtml.replace(/<[^>]*>/g,'').trim()}>
-                  ${sending ? html`<${Spinner} />` : (sendAt ? 'Schedule send' : 'Send')}
-                <//>
-                <${Button} variant="primary" className="em-inbox-send-caret" onClick=${function () { setSchedMenu(!schedMenu); }} disabled=${sending} aria-label="Schedule send">▾<//>
-                ${schedMenu && html`
-                  <div class="em-inbox-sched-menu">
-                    ${(function () {
-                        // Slice 2mm: presets are computed in the WP-configured
-                        // user timezone (cfg.userTimezone), not the browser's.
-                        var presets = [];
-                        var now = new Date();
-                        // Day-of-week in user-tz for the "Monday morning" calc.
-                        var dowStr = new Intl.DateTimeFormat('en-US', { timeZone: cfg.userTimezone || 'UTC', weekday: 'short' }).format(now);
-                        var dowMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-                        var dow = dowMap[dowStr] || 0;
-                        var tomorrowSrc = new Date(now.getTime() + 86400000);
-                        var mondayDays = ((1 - dow) + 7) % 7; if (mondayDays === 0) mondayDays = 7;
-                        var mondaySrc  = new Date(now.getTime() + mondayDays * 86400000);
-                        var tomorrow9   = em_inbox_tz_aware_ts(tomorrowSrc, 9, 0);
-                        var monday9     = em_inbox_tz_aware_ts(mondaySrc,   9, 0);
-                        // Later-today: 4h from now, rounded to top of hour, in user-tz.
-                        var laterSrc = new Date(now.getTime() + 4 * 3600 * 1000);
-                        var laterHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: cfg.userTimezone || 'UTC', hour: '2-digit', hour12: false }).format(laterSrc));
-                        var laterToday = em_inbox_tz_aware_ts(laterSrc, laterHour % 24, 0);
-                        // Include Later-today only if it's still the same calendar day in user-tz and before 22:00.
-                        var todayDay = new Intl.DateTimeFormat('en-US', { timeZone: cfg.userTimezone || 'UTC', day: 'numeric' }).format(now);
-                        var laterDay = new Intl.DateTimeFormat('en-US', { timeZone: cfg.userTimezone || 'UTC', day: 'numeric' }).format(laterToday);
-                        if (todayDay === laterDay && laterHour < 22) {
-                            presets.push(['Later today', laterToday]);
-                        }
-                        presets.push(['Tomorrow morning', tomorrow9]);
-                        presets.push(['Monday morning', monday9]);
-                        return presets.map(function (p, i) {
-                            return html`<button key=${i} type="button" onClick=${function () { setSendAt(p[1].toISOString()); setSchedMenu(false); }}>${p[0]} <span class="em-sched-when">${em_inbox_fmt_tz(p[1], {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZoneName:'short'})}</span></button>`;
-                        });
-                    })()}
-                    <div class="em-inbox-sched-custom">
-                      <label>Pick a date/time:</label>
-                      <input type="datetime-local" value=${customSched} onChange=${function (e) { setCustomSched(e.target.value); }} />
-                      <button type="button" class="components-button is-secondary" onClick=${function () {
-                          if (!customSched) { setErr('Please pick a date/time'); return; }
-                          var d = new Date(customSched);
-                          if (isNaN(d.getTime()) || d.getTime() <= Date.now()) { setErr('Scheduled time must be in the future'); return; }
-                          setSendAt(d.toISOString()); setSchedMenu(false); setErr(null);
-                      }}>Set custom</button>
-                    </div>
-                    ${sendAt && html`
-                      <button type="button" class="em-sched-clear" onClick=${function () { setSendAt(null); setSchedMenu(false); }}>↺ Send immediately instead</button>
-                    `}
-                  </div>
-                `}
-              </div>
-            </div>
             ${sendAt && html`<p class="em-inbox-sched-hint">Will be queued to send at <strong>${em_inbox_fmt_tz(new Date(sendAt), { dateStyle: 'medium', timeStyle: 'short', timeZoneName: 'short' })}</strong>.</p>`}
             ${dragging && html`<div class="em-inbox-drop-overlay">Drop files to attach</div>`}
             </div>
@@ -2121,9 +2326,11 @@
         useEffect(reload, [props.refreshKey, tick]);
 
         function cancel(rawId) {
-            if (! window.confirm('Cancel this scheduled message? The draft will be discarded.')) return;
-            apiFetch({ url: cfg.restRoot + 'messages/' + rawId + '/cancel', method: 'DELETE' })
-                .then(function () { setTick(tick + 1); props.onCancelled && props.onCancelled(); });
+            window.gendConfirm('Cancel this scheduled message? The draft will be discarded.', { danger: true, ok: 'Cancel message', cancel: 'Keep it' }).then(function (ok) {
+                if (!ok) return;
+                apiFetch({ url: cfg.restRoot + 'messages/' + rawId + '/cancel', method: 'DELETE' })
+                    .then(function () { setTick(tick + 1); props.onCancelled && props.onCancelled(); });
+            });
         }
 
         if (state.loading) return html`<div class="em-inbox-empty"><${Spinner} /></div>`;
@@ -2166,9 +2373,22 @@
                 ${count != null ? html`<span class="em-inbox-filter-count">${count}</span>` : null}
               </button>`;
         }
+        if (props.inWidget) {
+            btn = function (key, icon, name, count) {
+                return html`<button type="button" data-key=${key}
+                    class="em-inbox-filter ${props.filter === key ? 'is-active' : ''}" role="tab"
+                    aria-selected=${props.filter === key ? 'true' : 'false'}
+                    onClick=${function () { props.onFilterChange && props.onFilterChange(key); }}>
+                    <span class="em-inbox-filter-ico">${emwIco(key)}</span>
+                    <span class="em-inbox-filter-name">${name}</span>
+                    ${count != null ? html`<span class="em-inbox-filter-count">${count}</span>` : null}
+                  </button>`;
+            };
+        }
         return html`
-          <aside class="em-inbox-leftrail" aria-label="Inbox sidebar">
-            <div class="em-inbox-leftrail-search">
+          <aside class=${'em-inbox-leftrail' + (props.inWidget ? ' is-widget' : '')} aria-label="Inbox sidebar">
+            ${props.inWidget && html`<button type="button" class="em-inbox-wcompose" onClick=${props.onCompose}>Compose</button>`}
+            ${!props.inWidget && html`<div class="em-inbox-leftrail-search">
               <${TextControl}
                 label="Search"
                 placeholder="Subject, body, sender…   (/)"
@@ -2181,7 +2401,7 @@
                 }}
                 __nextHasNoMarginBottom=${true}
               />
-            </div>
+            </div>`}
             ${props.narrow && !props.openThreadId && html`
               <div class="em-inbox-mobile-pickers">
                 <select class="em-inbox-mobile-pick" aria-label="Folder" value=${props.filter}
@@ -2208,7 +2428,7 @@
               ? html`<${CustomerCard} email=${props.otherPartyEmail} />`
               : html`
                 <div class="em-inbox-leftrail-filters">
-                  <div class="em-inbox-rail-head"><span>Mailbox</span></div>
+                  ${!props.inWidget && html`<div class="em-inbox-rail-head"><span>Mailbox</span></div>`}
                   <div class="em-inbox-filters em-inbox-filters--column" role="tablist" aria-label="Inbox filters">
                     ${btn('all',       '📥', 'All',       counts.total)}
                     ${btn('unread',    '✉️', 'Unread',    counts.unread)}
@@ -2248,6 +2468,7 @@
                     : null}
                 </div>
               `}
+            ${props.inWidget && props.onAddInbox && html`<button type="button" class="em-inbox-waddinbox" onClick=${props.onAddInbox}>${emwIco('plus')}<span>Add inbox</span></button>`}
           </aside>
         `;
     }
@@ -2294,56 +2515,55 @@
               <div class="em-inbox-card-id">
                 <div class="em-inbox-card-name">${u.display_name || d.email}</div>
                 <div class="em-inbox-card-email">${d.email}</div>
-                ${u.exists ? html`<div class="em-inbox-card-meta">member since ${u.registered ? formatDate(u.registered) : '—'}</div>` :
-                              html`<div class="em-inbox-card-meta em-inbox-card-meta-warn">⚠ no WP account</div>`}
+                ${u.exists && html`<div class="em-inbox-card-meta">member since ${u.registered ? formatDate(u.registered) : '—'}</div>`}
               </div>
             </header>
+            ${!u.exists && html`
+              <div class="em-inbox-card-guest" role="note">
+                <span class="em-inbox-card-guest-ico" aria-hidden="true">👤</span>
+                <span class="em-inbox-card-guest-text">
+                  <strong>Not a member</strong>
+                  <span>This sender has no account here. Your replies go to their email address.</span>
+                </span>
+              </div>`}
 
-            <section class="em-inbox-card-section">
+            ${f && (u.exists || Number(f.total) > 0) && html`<section class="em-inbox-card-section">
               <h3>Forms filled</h3>
-              ${f === null
-                ? html`<p class="em-inbox-card-na">— forms plugin not active</p>`
-                : html`<dl class="em-inbox-card-stats">
+              ${html`<dl class="em-inbox-card-stats">
                     <dt>Submissions</dt><dd>${num(f.total)}</dd>
                     <dt>Last</dt><dd>${f.last_at ? formatDate(f.last_at) : '—'}</dd>
                   </dl>`}
-            </section>
+            </section>`}
 
-            <section class="em-inbox-card-section">
+            ${c && u.exists && html`<section class="em-inbox-card-section">
               <h3>Active proposals / contracts</h3>
-              ${c === null
-                ? html`<p class="em-inbox-card-na">— contracts plugin not active</p>`
-                : html`<dl class="em-inbox-card-stats">
+              ${html`<dl class="em-inbox-card-stats">
                     <dt>Active</dt><dd>${num(c.active)}</dd>
                     <dt>Offered</dt><dd>${num(c.offered_total)}</dd>
                     <dt>Awarded</dt><dd>${num(c.awarded_total)}</dd>
                     <dt>Last</dt><dd>${c.last_at ? formatDate(c.last_at) : '—'}</dd>
                   </dl>`}
-            </section>
+            </section>`}
 
-            <section class="em-inbox-card-section">
+            ${o && (u.exists || Number(o.total) > 0) && html`<section class="em-inbox-card-section">
               <h3>Store orders</h3>
-              ${o === null
-                ? html`<p class="em-inbox-card-na">— WooCommerce not active</p>`
-                : html`<dl class="em-inbox-card-stats">
+              ${html`<dl class="em-inbox-card-stats">
                     <dt>Orders</dt><dd>${num(o.total)}</dd>
                     <dt>Total spent</dt><dd>${money(o.total_spent, o.currency)}</dd>
                     <dt>Last status</dt><dd>${o.last_status || '—'}</dd>
                     <dt>Last</dt><dd>${o.last_at ? formatDate(o.last_at) : '—'}</dd>
                   </dl>`}
-            </section>
+            </section>`}
 
-            <section class="em-inbox-card-section">
+            ${w && u.exists && html`<section class="em-inbox-card-section">
               <h3>Wallet</h3>
-              ${w === null
-                ? html`<p class="em-inbox-card-na">— MyCred not active or no WP user</p>`
-                : html`<dl class="em-inbox-card-stats">
+              ${html`<dl class="em-inbox-card-stats">
                     ${w.mycred != null && html`<${WaPair} k="Points" v=${Number(w.mycred).toFixed(2)} />`}
                     ${w.dgen != null && html`<${WaPair} k="DGEN" v=${Number(w.dgen).toFixed(2)} />`}
                     ${w.task_credit != null && html`<${WaPair} k="Task Credit" v=${Number(w.task_credit).toFixed(2)} />`}
                     ${(w.mycred == null && w.dgen == null && w.task_credit == null) && html`<dt>Wallet</dt><dd>—</dd>`}
                   </dl>`}
-            </section>
+            </section>`}
           </div>
         `;
     }
@@ -2363,9 +2583,11 @@
         useEffect(reload, [props.refreshKey, tick]);
 
         function discard(id) {
-            if (! window.confirm('Discard this draft? This cannot be undone.')) return;
-            apiFetch({ url: cfg.restRoot + 'drafts/' + id, method: 'DELETE' })
-                .then(function () { setTick(tick + 1); props.onDeleted && props.onDeleted(); });
+            window.gendConfirm('Discard this draft? This cannot be undone.', { danger: true, ok: 'Discard' }).then(function (ok) {
+                if (!ok) return;
+                apiFetch({ url: cfg.restRoot + 'drafts/' + id, method: 'DELETE' })
+                    .then(function () { setTick(tick + 1); props.onDeleted && props.onDeleted(); });
+            });
         }
         function open(id) {
             restGet('drafts/' + id)
@@ -2534,6 +2756,16 @@
                 .then(function () { setSelected({}); props.onBulkApplied && props.onBulkApplied(); });
         }
 
+        var wAllSel = state.items.length > 0 && state.items.every(function (t) { return selected[Number(t.id)]; });
+        useEffect(function () {
+            if (props.onListInfo) props.onListInfo({ shown: state.items.length, total: Number(state.total) || 0, allSel: wAllSel });
+        }, [state.items.length, state.total, wAllSel]);
+        if (props.apiRef) {
+            props.apiRef.current = { toggleAll: function () {
+                if (wAllSel) { setSelected({}); return; }
+                var nx = {}; state.items.forEach(function (t) { nx[Number(t.id)] = true; }); setSelected(nx);
+            } };
+        }
         if (state.loading) return html`<aside class=${'em-inbox-feed' + (props.isHidden ? ' is-hidden' : '')}><${Spinner} /></aside>`;
         if (state.err)     return html`<aside class=${'em-inbox-feed' + (props.isHidden ? ' is-hidden' : '')}><${Notice} status="error" isDismissible=${false}>${state.err}<//></aside>`;
 
@@ -2605,10 +2837,12 @@
                     ? html`
                       <button type="button" class="em-inbox-bulk-act"   onClick=${function () { bulk('restore'); }}>Restore</button>
                       <button type="button" class="em-inbox-bulk-act"   onClick=${function () {
-                          if (! window.confirm('Permanently delete ' + selIds.length + ' thread(s)? This cannot be undone.')) return;
-                          Promise.all(selIds.map(function (id) {
-                              return apiFetch({ url: cfg.restRoot + 'threads/' + id + '/delete-forever', method: 'DELETE' });
-                          })).then(function () { setSelected({}); props.onBulkApplied && props.onBulkApplied(); });
+                          window.gendConfirm('Permanently delete ' + selIds.length + ' thread(s)? This cannot be undone.', { danger: true, ok: 'Delete forever' }).then(function (ok) {
+                              if (!ok) return;
+                              Promise.all(selIds.map(function (id) {
+                                  return apiFetch({ url: cfg.restRoot + 'threads/' + id + '/delete-forever', method: 'DELETE' });
+                              })).then(function () { setSelected({}); props.onBulkApplied && props.onBulkApplied(); });
+                          });
                       }}>Delete forever</button>`
                     : html`
                       <button type="button" class="em-inbox-bulk-act" onClick=${function () { bulk('read'); }}>Mark read</button>
@@ -2628,7 +2862,7 @@
               ? html`<p class="em-inbox-empty">No threads ${filter === 'all' ? 'yet' : 'in ' + filter}.</p>`
               : html`
                 <ul class="em-inbox-thread-list">
-                  ${state.items.length > 0 && html`
+                  ${state.items.length > 0 && !props.inWidget && html`
                     <li class="em-inbox-thread-row em-inbox-selectall-row">
                       <input type="checkbox" checked=${allOnPageSelected} onClick=${function (e) {
                           e.stopPropagation();
@@ -2671,6 +2905,9 @@
                                     .then(function () { props.onBulkApplied && props.onBulkApplied(); });
                             }}
                           ><span aria-hidden="true">${starred ? '★' : '☆'}</span></button>
+                          ${t.sender_avatar_url
+                              ? html`<img class="em-inbox-thread-face" src=${t.sender_avatar_url} alt="" title=${(t.sender_name || '') + ' · gend.me member'} loading="lazy" />`
+                              : null}
                           <div
                             class="em-inbox-thread-body"
                             role="button"
@@ -2687,8 +2924,14 @@
                               })}
                               ${t.subject_first || '(no subject)'}
                             </div>
-                            <div class="em-inbox-thread-meta">${t.message_count} msg · ${formatDate(t.updated_at)}${props.inbox === '*' && t.inbox_address ? html`<span class="em-inbox-origin-chip">${t.inbox_address}</span>` : null}</div>
+                            <div class="em-inbox-thread-meta">${props.inWidget ? (Number(t.message_count) > 1 ? t.message_count + ' · ' : '') + formatDate(t.updated_at) : (t.message_count + ' msg · ' + formatDate(t.updated_at))}</div>
                           </div>
+                          ${props.inbox === '*' && t.inbox_address ? html`
+                            <div class="em-inbox-thread-to" onClick=${function () { props.onOpenThread(tid); }} title=${'Sent to ' + (t.inbox_owner_name ? t.inbox_owner_name + ' <' + t.inbox_address + '>' : t.inbox_address)}>
+                              <span class="em-inbox-thread-to-addr">${t.inbox_address}</span>
+                              ${t.inbox_owner_avatar_url ? html`<img class="em-inbox-thread-face is-to" src=${t.inbox_owner_avatar_url} alt="" loading="lazy" />` : null}
+                            </div>
+                          ` : null}
                         </li>
                       `;
                   })}
@@ -3466,7 +3709,7 @@
         }
         root.removeAttribute('data-loading');
         root.textContent = '';
-        var tree = html`<${App} />`;
+        var tree = html`<${App} inWidget=${!!(root.closest && root.closest('.em-chat-email-host'))} />`;
         // Prefer React 18 createRoot when available; fall back to
         // legacy wp.element.render (deprecated in WP 6.2+ but still works
         // for older builds).

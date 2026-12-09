@@ -1124,6 +1124,13 @@ function em_cf_msgflow_on_message($message)
     if (!is_wp_error($submission_id)) {
         update_post_meta($submission_id, '_chat_submission_form_id', (int) $st['form_id']);
         update_post_meta($submission_id, '_chat_submission_data', $st['answers']);
+        $agent_id   = (int) ($st['agent_id'] ?? 0);
+        $agent_user = $agent_id ? get_userdata($agent_id) : null;
+        $agent_name = $agent_user ? (string) $agent_user->display_name : ('Agent #' . $agent_id);
+        update_post_meta($submission_id, '_chat_submission_source_type', 'agent_chat');
+        update_post_meta($submission_id, '_chat_submission_source_agent_id', $agent_id);
+        update_post_meta($submission_id, '_chat_submission_source_thread_id', (int) $message->thread_id);
+        update_post_meta($submission_id, '_chat_submission_source_label', sprintf(__('Agent Chat: %s', 'chat-forms'), $agent_name));
         do_action('chat_form_submission', (int) $st['form_id'], $st['answers'], $submission_id);
     }
     if ($switched) restore_current_blog();

@@ -267,6 +267,8 @@ jQuery(document).ready(function ($) {
             // Cap percentage at 100
             if (percentage > 100) percentage = 100;
 
+            // One-question flows: no "Question 1 of 1" (owner 2026-11-27).
+            $container.find('.chat-progress-wrapper').toggleClass('is-single', totalReachable <= 1);
             $container.find('.current').text(currentStep);
             $container.find('.total').text(totalReachable);
             $container.find('.chat-progress-fill').css('width', percentage + '%');
@@ -616,23 +618,23 @@ jQuery(document).ready(function ($) {
                 $inputArea.html(
                     '<div class="chat-account-widget">' +
                         '<div class="account-tabs">' +
-                            '<button type="button" class="account-tab active" data-tab="login">Log In</button>' +
-                            '<button type="button" class="account-tab" data-tab="register">New Account</button>' +
+                            '<button type="button" class="account-tab active" data-tab="register">New Account</button>' +
+                            '<button type="button" class="account-tab" data-tab="login">Log In</button>' +
                         '</div>' +
-                        '<div class="account-tab-content login-tab">' +
+                        '<div class="account-tab-content login-tab" style="display:none;">' +
                             '<input type="text" class="chat-input account-username" placeholder="Username or Email" />' +
                             '<input type="password" class="chat-input account-password" placeholder="Password" />' +
                             '<div class="account-msg" style="display:none;"></div>' +
                             '<button type="button" class="chat-submit-btn account-login-btn">Log In</button>' +
                         '</div>' +
-                        '<div class="account-tab-content register-tab" style="display:none;">' +
+                        '<div class="account-tab-content register-tab">' +
                             '<input type="text" class="chat-input account-reg-username" placeholder="Username" />' +
                             '<input type="email" class="chat-input account-reg-email" placeholder="Email Address" />' +
                             '<input type="password" class="chat-input account-reg-password" placeholder="Password (min 8 chars)" />' +
                             '<input type="password" class="chat-input account-reg-confirm" placeholder="Confirm Password" />' +
                             '<div class="account-terms-slot"></div>' +
                             '<div class="account-msg" style="display:none;"></div>' +
-                            '<button type="button" class="chat-submit-btn account-register-btn">Register & Continue</button>' +
+                            '<button type="button" class="chat-submit-btn account-register-btn">Create my account</button>' +
                         '</div>' +
                     '</div>'
                 );
@@ -706,6 +708,11 @@ jQuery(document).ready(function ($) {
                         },
                         success: function (res) {
                             if (res.success) {
+                                // Signing in starts a new session: the page's nonce no longer matches it.
+                                if (res.data && res.data.nonce) {
+                                    chatFormsPublic.nonce = res.data.nonce;
+                                    $('input[name="nonce"]').filter(function () { return $(this).closest('form').find('input[name="form_id"]').length; }).val(res.data.nonce);
+                                }
                                 handleAnswer(
                                     JSON.stringify({ action: 'logged_in', user_id: res.data.user_id, username: res.data.username }),
                                     'Logged in as ' + (res.data.display_name || res.data.username)
@@ -970,7 +977,9 @@ jQuery(document).ready(function ($) {
                     action: 'chat_forms_submit_entry',
                     form_id: id,
                     answers: data,
-                    nonce: chatFormsPublic.nonce
+                    nonce: chatFormsPublic.nonce,
+                    source_url: window.location.href,
+                    source_title: document.title || ''
                 };
                 if (token) payload.recaptcha_token = token;
 
@@ -1070,7 +1079,9 @@ jQuery(document).ready(function ($) {
                 action: 'chat_forms_submit_entry',
                 form_id: formId,
                 answers: answers,
-                nonce: submitNonce
+                nonce: submitNonce,
+                source_url: window.location.href,
+                source_title: document.title || ''
             };
             if (token) submitData.recaptcha_token = token;
 

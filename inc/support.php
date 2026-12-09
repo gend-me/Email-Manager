@@ -536,11 +536,12 @@ class EM_Support
     {
         ?>
         <div class="gdc-subtab-panel" data-subpanel="tickets">
-            <div class="gdc-email-panel em-reveal" style="--em-i:0;">
-                <div class="gdc-email-panel__header">
-                    <div>
-                        <h3><?php esc_html_e('Support Tickets', 'email-manager'); ?></h3>
-                        <p class="description"><?php esc_html_e('Click any row to view the conversation and reply.', 'email-manager'); ?></p>
+            <div class="gdc-email-panel em-reveal em-sk em-sk--support" style="--em-i:0;">
+                <div class="gdc-email-panel__header em-sk-head">
+                    <div class="em-sk-head__text">
+                        <span class="em-sk-eyebrow"><?php esc_html_e('Support', 'email-manager'); ?></span>
+                        <h2 class="em-sk-title"><?php esc_html_e('People who asked for help', 'email-manager'); ?></h2>
+                        <p class="em-sk-lead"><?php esc_html_e('Open a ticket to read the conversation and reply. Tick several to change their status at once.', 'email-manager'); ?></p>
                     </div>
                 </div>
 
@@ -699,11 +700,12 @@ class EM_Support
     {
         ?>
         <div class="gdc-subtab-panel" data-subpanel="support-settings">
-            <div class="gdc-email-panel em-reveal" style="--em-i:0;">
-                <div class="gdc-email-panel__header">
-                    <div>
-                        <h3><?php esc_html_e('Support Notification Settings', 'email-manager'); ?></h3>
-                        <p class="description"><?php esc_html_e('Customize automatic emails for status changes and replies. Tokens: {customer_name}, {status}, {site_name}, {site_url}.', 'email-manager'); ?></p>
+            <div class="gdc-email-panel em-reveal em-sk em-sk--support" style="--em-i:0;">
+                <div class="gdc-email-panel__header em-sk-head">
+                    <div class="em-sk-head__text">
+                        <span class="em-sk-eyebrow"><?php esc_html_e('Support emails', 'email-manager'); ?></span>
+                        <h2 class="em-sk-title"><?php esc_html_e('What people hear back', 'email-manager'); ?></h2>
+                        <p class="em-sk-lead"><?php esc_html_e('Automatic emails when a ticket’s status changes or you reply. You can use {customer_name}, {status}, {site_name} and {site_url}.', 'email-manager'); ?></p>
                     </div>
                 </div>
                 <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">

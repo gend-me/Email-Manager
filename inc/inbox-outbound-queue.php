@@ -222,6 +222,15 @@ function em_inbox_outq_submit_via_mailgun($from, $to, $subject, $body_plain, $bo
         strcasecmp($agent_domain, $mg_domain) === 0
         || (bool) preg_match('/(^|\.)' . preg_quote($mg_domain, '/') . '$/i', $agent_domain)
     ));
+    // A Web App's own domain verified on the hub (gend-mail-domains): send AS
+    // the address, through that domain's Mailgun endpoint.
+    if (function_exists('gend_mailgun_sending_domain_for')) {
+        $send_domain = gend_mailgun_sending_domain_for($agent_addr);
+        if ($send_domain !== '') {
+            $from_is_authorized = true;
+            $endpoint           = gend_mailgun_endpoint($send_domain);
+        }
+    }
     // Escape hatch: list additional verified domains via filter (e.g. once
     // mail-test.gend.me is verified in Mailgun, return true here).
     $from_is_authorized = (bool) apply_filters('em_inbox_mailgun_from_authorized', $from_is_authorized, $agent_addr, $mg_domain);
@@ -238,7 +247,10 @@ function em_inbox_outq_submit_via_mailgun($from, $to, $subject, $body_plain, $bo
     if ($from_is_authorized) {
         // (i) Best case — send AS the agent address (true identity, DKIM-aligned).
         $mail_from = ($display_name !== '') ? sprintf('%s <%s>', $display_name, $agent_addr) : $agent_addr;
-        $reply_to  = $agent_addr;
+        // A relay domain whose forwarding rule isn't confirmed yet steers
+        // replies to its Mailgun-side alias (agent@mg.<domain>).
+        $reply_to  = (string) apply_filters('gend_mailgun_reply_to_for', '', $agent_addr);
+        if ($reply_to === '') $reply_to = $agent_addr;
     } else {
         // (ii) Send on the Mailgun domain; carry identity via display name +
         //      Reply-To so replies land back in the agent's mailbox.

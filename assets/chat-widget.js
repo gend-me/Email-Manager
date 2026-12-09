@@ -4,12 +4,12 @@
  * Floating chat surface available on every page once logged in.
  *
  * Desktop (≥ 720px):
- *   ┌─ Launcher (bottom-right) ── opens the thread switcher panel
+ *   ┌─ Launcher (top-left since 2026-11-23) ── opens the Messages window
  *   └─ Chat boxes (stacked from the right) for each open conversation
  *      with header / message scroll / compose input
  *
  * Mobile (< 720px):
- *   ┌─ Launcher (bottom-right) — same affordance
+ *   ┌─ Launcher (top-left) — same affordance
  *   └─ Tapping opens a full-screen drawer (switcher + active chat)
  *
  * Uses wp.element (preact-compat) + htm so this matches the inbox
@@ -20,6 +20,37 @@
     if (!window.EM_CHAT_CONFIG) return;
 
     var cfg = window.EM_CHAT_CONFIG;
+    var EM_SCRIPT_SRC = (document.currentScript && document.currentScript.src) || '';
+    var EM_ASSET_BASE = EM_SCRIPT_SRC.replace(/chat-widget\.js.*$/, '');
+    var EM_ASSET_VER = (EM_SCRIPT_SRC.match(/[?&]ver=([^&]+)/) || [])[1] || '';
+
+    // Calendar tab (2026-11-23): brand the embedded calendar from here, so only the widget's copy changes.
+    // Same-origin iframe: add chat-calendar.css, mark <html>, and set the title's year in italics like the mockup.
+    function emStyleCalendarFrame(frame) {
+        var d;
+        try { d = frame && frame.contentDocument; } catch (e) { return; }
+        if (!d || !d.documentElement || !EM_ASSET_BASE) return;
+        d.documentElement.classList.add('em-cw-cal');
+        if (!d.getElementById('em-cw-cal-css')) {
+            var l = d.createElement('link');
+            l.id = 'em-cw-cal-css'; l.rel = 'stylesheet';
+            l.href = EM_ASSET_BASE + 'chat-calendar.css' + (EM_ASSET_VER ? '?ver=' + encodeURIComponent(EM_ASSET_VER) : '');
+            (d.head || d.documentElement).appendChild(l);
+        }
+        var app = d.getElementById('gs-calendar-app');
+        if (!app || app.__emYear) return;
+        app.__emYear = true;
+        function yearItalic() {
+            var t = app.querySelector('.gs-cal-range__main');
+            if (!t || t.querySelector('em')) return;
+            var m = String(t.textContent || '').match(/^(.*\S)\s+(\d{4})$/);
+            if (!m) return;
+            t.textContent = m[1] + ' ';
+            var em = d.createElement('em'); em.textContent = m[2]; t.appendChild(em);
+        }
+        yearItalic();
+        try { new (frame.contentWindow.MutationObserver || MutationObserver)(yearItalic).observe(app, { childList: true, subtree: true, characterData: true }); } catch (e) {}
+    }
     // v8.2 Phase 45+: the "Add new Agent" flow reuses gend-society + projects
     // REST routes that live OUTSIDE this widget's em/v1/chat root. Derive the
     // wp-json root from restRoot so we can reach gs/v1 + psoo/v1.
@@ -102,6 +133,80 @@
         try { wp.apiFetch.use(wp.apiFetch.createNonceMiddleware(cfg.nonce)); } catch (e) {}
     }
 
+    // Styled confirmation dialog (owner 2026-11-20: no native confirm() boxes). Shared by the chat widget and the
+    // inbox; whichever loads first defines it. gendConfirm(message, { title, ok, cancel, danger }) -> Promise<boolean>.
+    if (!window.gendConfirm) {
+        window.gendConfirm = function (message, opts) {
+            opts = opts || {};
+            return new Promise(function (resolve) {
+                if (!document.getElementById('gend-confirm-css')) {
+                    var st = document.createElement('style');
+                    st.id = 'gend-confirm-css';
+                    st.textContent = ''
+                        + '.gend-confirm{border:0;padding:0;margin:auto;background:transparent;color:#e5e7eb;max-width:min(440px,calc(100vw - 32px));width:100%;height:fit-content;overflow:visible}'
+                        + '.gend-confirm::backdrop{background:rgba(5,6,12,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}'
+                        + '.gend-confirm-card{position:relative;padding:26px 24px 20px;border-radius:20px;border:1px solid rgba(182,8,201,.38);'
+                        + 'background:linear-gradient(160deg,rgba(182,8,201,.16) 0%,rgba(37,99,235,.10) 55%,rgba(10,12,20,0) 100%),#0d1018;'
+                        + 'box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.04) inset;font:400 14px/1.5 Inter,"Segoe UI",system-ui,sans-serif;'
+                        + 'animation:gendConfirmIn .22s cubic-bezier(.16,1,.3,1) both}'
+                        + '.gend-confirm.is-danger .gend-confirm-card{border-color:rgba(244,63,94,.42);background:linear-gradient(160deg,rgba(244,63,94,.16) 0%,rgba(182,8,201,.08) 55%,rgba(10,12,20,0) 100%),#0d1018}'
+                        + '.gend-confirm-ico{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;margin:0 0 14px;'
+                        + 'background:linear-gradient(135deg,#b608c9 0%,#2563eb 100%);box-shadow:0 6px 18px rgba(182,8,201,.35)}'
+                        + '.gend-confirm.is-danger .gend-confirm-ico{background:linear-gradient(135deg,#f43f5e 0%,#b608c9 100%);box-shadow:0 6px 18px rgba(244,63,94,.35)}'
+                        + '.gend-confirm-title{margin:0 0 6px;font-size:17px;font-weight:700;color:#fff;letter-spacing:.01em}'
+                        + '.gend-confirm-msg{margin:0;color:#aeb6c8;white-space:pre-line;overflow-wrap:anywhere}'
+                        + '.gend-confirm-acts{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;flex-wrap:wrap}'
+                        + '.gend-confirm-btn{appearance:none;cursor:pointer;border-radius:999px;padding:10px 20px;font:600 14px/1 Inter,"Segoe UI",system-ui,sans-serif;'
+                        + 'border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#e5e7eb;transition:background .15s ease,border-color .15s ease,transform .1s ease}'
+                        + '.gend-confirm-btn:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.24)}'
+                        + '.gend-confirm-btn:active{transform:scale(.97)}'
+                        + '.gend-confirm-btn:focus-visible{outline:2px solid #e879f9;outline-offset:2px}'
+                        + '.gend-confirm-btn.is-ok{border-color:transparent;color:#fff;background:linear-gradient(135deg,#b608c9 0%,#2563eb 100%);box-shadow:0 6px 18px rgba(182,8,201,.32)}'
+                        + '.gend-confirm.is-danger .gend-confirm-btn.is-ok{background:linear-gradient(135deg,#f43f5e 0%,#be123c 100%);box-shadow:0 6px 18px rgba(244,63,94,.32)}'
+                        + '.gend-confirm-btn.is-ok:hover{filter:brightness(1.08)}'
+                        + '@keyframes gendConfirmIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}'
+                        + '@media (prefers-reduced-motion:reduce){.gend-confirm-card{animation:none}}'
+                        + '@media (max-width:480px){.gend-confirm-acts{flex-direction:column-reverse}.gend-confirm-btn{width:100%;padding:13px 20px}}';
+                    document.head.appendChild(st);
+                }
+                var danger = !!opts.danger;
+                var dlg = document.createElement('dialog');
+                dlg.className = 'gend-confirm' + (danger ? ' is-danger' : '');
+                dlg.setAttribute('aria-labelledby', 'gend-confirm-t');
+                dlg.setAttribute('aria-describedby', 'gend-confirm-m');
+                var card = document.createElement('div'); card.className = 'gend-confirm-card';
+                var ico = document.createElement('div'); ico.className = 'gend-confirm-ico'; ico.setAttribute('aria-hidden', 'true'); ico.textContent = danger ? '🗑' : '?';
+                var h = document.createElement('h2'); h.className = 'gend-confirm-title'; h.id = 'gend-confirm-t'; h.textContent = opts.title || (danger ? 'Are you sure?' : 'Please confirm');
+                var p = document.createElement('p'); p.className = 'gend-confirm-msg'; p.id = 'gend-confirm-m'; p.textContent = String(message || '');
+                var acts = document.createElement('div'); acts.className = 'gend-confirm-acts';
+                var no = document.createElement('button'); no.type = 'button'; no.className = 'gend-confirm-btn'; no.textContent = opts.cancel || 'Cancel';
+                var yes = document.createElement('button'); yes.type = 'button'; yes.className = 'gend-confirm-btn is-ok'; yes.textContent = opts.ok || (danger ? 'Delete' : 'OK');
+                acts.appendChild(no); acts.appendChild(yes);
+                card.appendChild(ico); card.appendChild(h); card.appendChild(p); card.appendChild(acts);
+                dlg.appendChild(card);
+                document.body.appendChild(dlg);
+                var done = false;
+                function finish(v) {
+                    if (done) return; done = true;
+                    try { dlg.close(); } catch (e) {}
+                    if (dlg.parentNode) dlg.parentNode.removeChild(dlg);
+                    resolve(v);
+                }
+                no.addEventListener('click', function () { finish(false); });
+                yes.addEventListener('click', function () { finish(true); });
+                dlg.addEventListener('cancel', function (e) { e.preventDefault(); finish(false); }); // Esc
+                dlg.addEventListener('click', function (e) { if (e.target === dlg) finish(false); }); // backdrop
+                if (typeof dlg.showModal === 'function') {
+                    dlg.showModal();
+                } else { // very old browsers: fall back to the native box
+                    finish(window.confirm(String(message || '')));
+                    return;
+                }
+                (danger ? no : yes).focus();
+            });
+        };
+    }
+
     function restGet(path) {
         return apiFetch({ url: cfg.restRoot + path, method: 'GET' });
     }
@@ -178,6 +283,63 @@
             return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         }
         return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    }
+
+    // ── Brand line icons (2026-11-23 restyle: no emoji in the widget chrome) ──
+    var EM_ICO = {
+        chat: '<path d="M21 12a8 8 0 0 1-11.6 7.14L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>',
+        close: '<path d="M6 6l12 12M18 6 6 18"/>',
+        mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/>',
+        users: '<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.6a3.5 3.5 0 0 1 0 6.8"/>',
+        apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+        bot: '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>',
+        calendar: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+        search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+        send: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+        socials: '<circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/>',
+        ig: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r=".8" fill="currentColor" stroke="none"/>',
+        fb: '<path d="M14.5 8.5H17V5h-2.5A3.5 3.5 0 0 0 11 8.5V11H8.5v3.5H11V21h3.5v-6.5H17l.5-3.5h-3V9a.5.5 0 0 1 .5-.5z"/>',
+    };
+    // gend.me couture wordmark (white, Violet Glow d, Magenta dot), cropped to the glyphs.
+    var EM_WORDMARK = '<svg viewBox="50 60 1470 420" role="img" aria-label="gend.me" xmlns="http://www.w3.org/2000/svg"><path d="M151.0 472.0Q133.0 472.0 116.1 469.2Q99.2 466.4 85.7 460.4Q72.2 454.4 64.3 444.9Q56.4 435.4 56.4 422.0Q56.4 409.4 63.7 401.2Q71.0 393.2 81.6 388.6Q92.2 384.0 102.8 382.2Q113.4 380.4 120.2 380.4H121.2Q112.2 385.6 108.6 394.8Q105.0 404.0 105.0 416.8Q105.0 429.8 110.8 442.1Q116.6 454.4 128.9 462.2Q141.2 470.2 160.8 470.2Q174.4 470.2 187.9 466.7Q201.4 463.4 212.6 456.9Q223.8 450.4 230.6 440.5Q237.4 430.6 237.4 417.6Q237.4 403.8 229.2 396.0Q221.0 388.2 208.5 384.9Q196.0 381.6 183.0 381.6Q178.8 381.6 169.6 381.6Q160.4 381.6 151.2 381.6Q142.0 381.6 137.6 381.6Q107.0 381.6 88.1 372.7Q69.2 363.8 69.2 343.8Q69.2 331.6 76.1 323.5Q83.0 315.4 94.5 310.6Q106.0 305.8 119.9 303.7Q133.8 301.6 148.0 301.6V302.6Q142.2 302.6 134.9 303.5Q127.6 304.4 120.6 306.7Q113.6 309.0 109.1 312.6Q104.6 316.2 104.6 321.6Q104.6 329.6 114.5 331.9Q124.4 334.2 140.8 334.2Q147.8 334.2 154.7 334.1Q161.6 334.0 168.2 333.9Q174.8 333.8 180.4 333.8Q191.6 333.8 203.4 336.7Q215.2 339.6 225.2 346.9Q235.2 354.2 241.4 367.2Q247.6 380.4 247.6 400.8Q247.6 419.8 240.0 433.3Q232.4 446.8 219.1 455.3Q205.8 463.8 188.3 467.9Q170.8 472.0 151.0 472.0ZM147.8 302.6Q133.8 302.6 119.4 299.2Q105.0 295.8 93.0 288.6Q81.0 281.4 73.6 269.7Q66.2 258.0 66.2 241.3Q66.2 224.7 73.6 213.2Q81.0 201.6 93.0 194.3Q105.0 187.0 119.4 183.6Q133.8 180.2 147.8 180.2Q162.0 180.2 176.2 183.6Q190.4 187.0 202.2 194.3Q214.0 201.6 221.2 213.2Q228.4 224.7 228.4 241.3Q228.4 258.0 221.2 269.7Q214.0 281.4 202.2 288.6Q190.4 295.8 176.2 299.2Q162.0 302.6 147.8 302.6ZM147.8 301.6Q156.2 301.6 161.4 292.9Q166.6 284.2 169.0 270.4Q171.4 256.6 171.4 241.3Q171.4 225.0 169.0 211.3Q166.6 197.6 161.4 189.3Q156.2 181.2 147.8 181.2Q139.6 181.2 134.4 189.3Q129.2 197.6 126.6 211.3Q124.2 225.0 124.2 241.3Q124.2 256.6 125.6 270.4Q127.0 284.2 132.0 292.9Q137.0 301.6 147.8 301.6ZM265.4 244.2Q255.8 244.2 248.0 237.7Q240.2 231.2 240.2 219.0Q240.2 206.7 248.1 201.0Q256.0 195.3 265.4 195.3Q274.4 195.3 282.8 201.0Q291.2 206.7 291.2 217.2H290.6Q290.6 204.3 280.7 193.7Q270.8 183.0 252.4 183.0Q243.4 183.0 233.2 187.2Q223.0 191.3 214.7 201.2Q206.4 211.0 202.4 228.0L201.6 227.6Q205.6 210.0 214.2 200.0Q222.8 190.0 233.1 186.0Q243.4 182.0 252.4 182.0Q265.2 182.0 273.9 187.2Q282.6 192.3 287.1 200.5Q291.6 208.6 291.6 217.2Q291.6 232.2 283.4 238.2Q275.2 244.2 265.4 244.2Z" fill="#FFFFFF"/><path d="M393.0 372.0Q364.8 372.0 342.6 360.9Q320.4 349.8 307.6 328.4Q294.8 307.0 294.8 276.0Q294.8 245.0 307.3 223.6Q319.8 202.2 341.6 191.1Q363.4 180.0 391.6 180.0Q421.4 180.0 440.9 191.8Q460.4 203.7 469.9 223.0Q479.4 242.2 479.4 264.0H321.6V263.0H420.0Q420.0 249.6 419.1 235.3Q418.2 221.2 415.4 208.7Q412.6 196.3 406.9 188.7Q401.2 181.0 391.6 181.0Q381.4 181.0 374.6 188.7Q367.8 196.3 363.9 209.3Q360.0 222.4 358.4 238.6Q356.8 254.8 356.8 272.0Q356.8 291.4 358.7 308.9Q360.6 326.4 365.6 339.9Q370.6 353.4 379.6 361.2Q388.6 369.2 402.6 369.2Q431.2 369.2 451.3 352.5Q471.4 335.8 478.8 310.8H479.8Q472.0 336.8 450.6 354.4Q429.2 372.0 393.0 372.0Z" fill="#FFFFFF"/><path d="M565.6 184.0V367.0H585.8V368.0H483.6V367.0H509.8V185.0H483.6V184.0ZM687.8 240.3V367.0H713.8V368.0H611.8V367.0H631.6V241.0Q631.6 224.2 630.3 213.0Q629.0 201.7 624.9 196.2Q620.8 190.6 612.4 190.6Q597.6 190.6 588.4 199.2Q579.2 207.7 574.2 221.2Q569.2 234.7 567.4 250.0Q565.6 265.2 565.6 278.8L564.6 279.8Q564.6 265.0 566.7 247.8Q568.8 230.6 575.3 215.2Q581.8 199.7 595.1 189.8Q608.4 180.0 630.8 180.0Q653.4 180.0 665.7 187.8Q678.0 195.6 682.9 209.3Q687.8 223.0 687.8 240.3Z" fill="#FFFFFF"/><path d="M853.6 372.0Q839.6 372.0 833.0 364.4Q826.4 356.8 826.4 344.8Q826.4 343.2 826.5 340.2Q826.6 337.2 827.2 334.0L831.8 308.4L842.0 274.8L845.0 251.0L893.8 69.0H858.8V68.0H926.0L849.4 355.4Q848.6 358.6 848.6 361.8Q848.6 365.0 850.4 367.6Q852.2 370.2 856.8 370.2Q868.2 370.2 877.6 363.7Q887.0 357.4 895.6 343.2Q904.2 329.0 912.6 306.6L913.4 306.8Q904.8 329.8 896.2 344.2Q887.6 358.6 877.3 365.3Q867.0 372.0 853.6 372.0ZM766.8 372.0Q740.0 372.0 728.0 354.9Q716.0 337.8 716.0 307.0Q716.0 284.0 724.4 261.5Q732.8 239.0 747.0 220.6Q761.2 202.2 778.5 191.1Q795.8 180.0 813.4 180.0Q827.4 180.0 834.5 188.2Q841.6 196.3 843.9 209.7Q846.2 223.0 846.2 238.4Q846.2 251.6 843.7 266.6Q841.2 281.6 836.4 296.6Q831.6 311.6 824.7 325.1Q817.8 338.6 808.9 349.2Q800.0 359.8 789.5 365.9Q779.0 372.0 766.8 372.0ZM773.6 368.0Q785.6 368.0 796.4 359.8Q807.2 351.6 816.1 337.7Q825.0 323.8 831.5 306.8Q838.0 289.8 841.6 272.0Q845.2 254.2 845.2 238.4Q845.2 222.7 842.9 210.0Q840.6 197.3 834.5 189.8Q828.4 182.3 817.2 182.3Q806.8 182.3 796.5 191.5Q786.4 200.7 777.4 216.2Q768.4 231.6 761.4 250.0Q754.4 268.4 750.4 287.0Q746.4 305.6 746.4 321.0Q746.4 345.0 753.8 356.5Q761.2 368.0 773.6 368.0Z" fill="#E06BFF"/><path d="M965.4 372.0Q955.4 372.0 947.3 367.1Q939.1 362.2 934.3 354.0Q929.4 345.8 929.4 336.0Q929.4 326.2 934.3 317.9Q939.1 309.6 947.3 304.7Q955.4 299.8 965.4 299.8Q975.1 299.8 983.5 304.7Q991.8 309.6 996.5 317.9Q1001.4 326.2 1001.4 336.0Q1001.4 345.8 996.5 354.0Q991.8 362.2 983.5 367.1Q975.1 372.0 965.4 372.0Z" fill="#B608C9"/><path d="M1072.2 184.0V367.0H1096.2V368.0H1012.0V367.0H1036.4V185.0H1012.0V184.0ZM1186.4 240.3V367.0H1210.4V368.0H1126.2V367.0H1150.4V244.8Q1150.4 228.0 1149.5 213.7Q1148.6 199.3 1143.8 190.7Q1139.0 182.0 1128.0 182.0Q1109.6 182.0 1098.6 191.8Q1087.6 201.7 1081.8 217.1Q1076.0 232.4 1074.1 248.8Q1072.2 265.4 1072.2 278.8L1071.2 280.6Q1071.2 266.6 1072.9 249.3Q1074.6 232.0 1080.6 216.2Q1086.6 200.3 1098.8 190.2Q1111.0 180.0 1131.4 180.0Q1152.4 180.0 1164.4 187.8Q1176.4 195.6 1181.4 209.3Q1186.4 223.0 1186.4 240.3ZM1300.2 240.3V367.0H1324.2V368.0H1240.0V367.0H1264.2V244.8Q1264.2 228.0 1263.2 213.7Q1262.2 199.3 1257.6 190.7Q1253.0 182.0 1241.8 182.0Q1223.6 182.0 1212.5 191.8Q1201.4 201.7 1195.8 217.1Q1190.2 232.4 1188.3 248.8Q1186.4 265.4 1186.4 278.8L1185.4 280.6Q1185.4 266.6 1187.1 249.3Q1188.8 232.0 1194.7 216.2Q1200.6 200.3 1212.7 190.2Q1224.8 180.0 1245.4 180.0Q1266.4 180.0 1278.4 187.8Q1290.4 195.6 1295.3 209.3Q1300.2 223.0 1300.2 240.3Z" fill="#FFFFFF"/><path d="M1431.2 372.0Q1405.0 372.0 1383.9 360.5Q1362.8 349.0 1350.4 327.5Q1338.0 306.0 1338.0 276.0Q1338.0 246.0 1350.1 224.5Q1362.2 203.0 1383.0 191.5Q1403.8 180.0 1430.0 180.0Q1459.6 180.0 1477.8 191.8Q1496.0 203.7 1504.3 223.0Q1512.6 242.2 1512.6 264.0H1364.8V262.8H1470.2Q1470.4 251.2 1469.0 237.2Q1467.6 223.2 1463.5 210.3Q1459.4 197.6 1451.3 189.3Q1443.2 181.0 1430.0 181.0Q1415.2 181.0 1405.5 189.3Q1395.8 197.6 1390.1 211.3Q1384.6 225.2 1382.3 242.0Q1380.0 258.8 1380.0 276.0Q1380.0 293.0 1382.3 309.9Q1384.6 326.8 1390.5 340.4Q1396.4 354.0 1406.9 362.3Q1417.4 370.6 1433.8 370.6Q1464.8 370.6 1484.6 353.1Q1504.6 335.6 1512.0 311.0H1513.0Q1505.2 337.0 1484.9 354.5Q1464.6 372.0 1431.2 372.0Z" fill="#FFFFFF"/></svg>';
+    function emIco(name, cls) {
+        return html`<svg class=${'em-ico' + (cls ? ' ' + cls : '')} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"
+          dangerouslySetInnerHTML=${{ __html: EM_ICO[name] || '' }}></svg>`;
+    }
+    // The launcher's speech bubble: line bubble + three Violet Glow dots.
+    function emBubbleIco() {
+        return html`<svg class="em-ico em-ico--bubble" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false"
+          dangerouslySetInnerHTML=${{ __html: '<path d="M20 11.5c0 3.9-3.6 7-8 7-1.1 0-2.2-.2-3.1-.6L4.5 19.5l1.2-3.6C4.6 14.7 4 13.2 4 11.5c0-3.9 3.6-7 8-7s8 3.1 8 7z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle class="em-ico-dot" cx="8.6" cy="11.6" r="1.15"/><circle class="em-ico-dot" cx="12" cy="11.6" r="1.15"/><circle class="em-ico-dot" cx="15.4" cy="11.6" r="1.15"/>' }}></svg>`;
+    }
+    function emInitials(name) {
+        return String(name || '?').split(/\s+/).map(function (s) { return s.charAt(0); }).join('').slice(0, 2).toUpperCase();
+    }
+
+    // ── New-message preview (state 04): a glass card under the launcher ──
+    // Shows the newest message that arrived while the window was closed. Reply opens
+    // that conversation's chat box; Later hides the card. Auto-hides after 20 s.
+    function MessagePeek(props) {
+        var it = props.item;
+        useEffect(function () {
+            if (!it) return;
+            var h = setTimeout(function () { props.onLater(it); }, 20000);
+            return function () { clearTimeout(h); };
+        }, [it && (it.thread_id + '|' + it.last_at)]);
+        if (!it) return null;
+        return html`
+          <div class="em-chat-peek" role="status" aria-live="polite">
+            <div class="em-chat-peek-top">
+              <span class="em-chat-peek-av">${it.avatar_url ? html`<img src=${it.avatar_url} alt="" loading="lazy" />` : emInitials(it.display_name)}</span>
+              <span class="em-chat-peek-name">${it.display_name || 'New message'}</span>
+              <span class="em-chat-peek-time">now</span>
+            </div>
+            ${it.excerpt && html`<p class="em-chat-peek-text">${it.excerpt}</p>`}
+            <div class="em-chat-peek-acts">
+              <button type="button" class="em-chat-peek-btn is-primary" onClick=${function () { props.onReply(it); }}>Reply</button>
+              <button type="button" class="em-chat-peek-btn" onClick=${function () { props.onLater(it); }}>Later</button>
+            </div>
+          </div>`;
     }
 
     // ── Live unread dock (slice 3e) ──────────────────────────────────
@@ -273,10 +435,15 @@
         var toastsState   = useState([]);   // "new email" preview popups
         var toasts        = toastsState[0], setToasts = toastsState[1];
         var emailSeenRef  = useRef(null);   // thread_id:received_at already seen (null until the first poll sets the baseline)
+        var socialState   = useState({ unread: 0, items: [] });  // Socials tab (2026-12-01): unread Instagram/Facebook DMs + comments
+        var social        = socialState[0], setSocial = socialState[1];
+        var socialSeenRef = useRef(null);
         var openRef       = useRef(false);
         var dockSeenRef   = useRef({});     // thread_id -> animation seq number
         var dockSeqRef    = useRef(0);
         var autoSeenRef   = useRef(null);   // thread_id|last_at seen by the unread poll (null until the first poll)
+        var peekState     = useState(null); // newest message that arrived while the window was closed (preview card)
+        var peek          = peekState[0], setPeek = peekState[1];
         var openBoxesState= useState([]); // array of thread summaries
         var openBoxes     = openBoxesState[0], setOpenBoxes = openBoxesState[1];
         var isMobileState = useState(window.innerWidth < 720);
@@ -337,6 +504,8 @@
                             var k = it.thread_id + '|' + it.last_at;
                             if (autoSeenRef.current[k]) return;
                             autoSeenRef.current[k] = 1;
+                            // Direct messages: show the newest one as a preview card under the launcher.
+                            if (!it.is_group && !openRef.current) { setPeek(it); }
                             if (!it.is_group || it.muted || openRef.current) return;
                             setOpenBoxes(function (cur) {
                                 if (cur.some(function (b) { return b.id === it.thread_id; })) return cur;
@@ -390,8 +559,48 @@
             document.addEventListener('visibilitychange', onVis);
             return function () { clearInterval(h); document.removeEventListener('visibilitychange', onVis); };
         }, []);
+        // Unread SOCIAL poll (owners, 2026-12-01). First answer = baseline; newer ones show the preview card while closed.
+        useEffect(function () {
+            if (! cfg.hasSocials) return;
+            var inFlight = false;
+            function tickSocial() {
+                if (document.visibilityState !== 'visible' || inFlight) return;
+                inFlight = true;
+                apiFetch({ url: cfg.socialsRoot + 'unread', method: 'GET' }).then(function (d) {
+                    inFlight = false;
+                    var items = Array.isArray(d.items) ? d.items : [];
+                    setSocial({ unread: Number(d.unread || 0), items: items });
+                    var seen = socialSeenRef.current;
+                    if (seen === null) {
+                        seen = {};
+                        items.forEach(function (it) { seen[it.id + ':' + it.at] = 1; });
+                        socialSeenRef.current = seen;
+                        return;
+                    }
+                    var fresh = items.filter(function (it) { var k = it.id + ':' + it.at; if (seen[k]) return false; seen[k] = 1; return true; });
+                    if (fresh.length && ! openRef.current) {
+                        var it = fresh[0];
+                        setPeek({ social_id: it.id, thread_id: 's' + it.id, last_at: it.at, display_name: it.name + ' · ' + (it.platform === 'instagram' ? 'Instagram' : 'Facebook'),
+                            avatar_url: it.avatar, excerpt: (it.kind === 'comment' ? 'Comment: ' : '') + (it.excerpt || '') });
+                    }
+                }).catch(function () { inFlight = false; });
+            }
+            tickSocial();
+            var h = setInterval(tickSocial, 60000);
+            function onVis() { if (document.visibilityState === 'visible') tickSocial(); }
+            document.addEventListener('visibilitychange', onVis);
+            window.addEventListener('em-chat:social-refresh', tickSocial);
+            return function () { clearInterval(h); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('em-chat:social-refresh', tickSocial); };
+        }, []);
+        function openSocial(it) {
+            window.EM_SOCIAL_OPEN_THREAD = (it && it.social_id) || 0;
+            window.__emPendingView = 'socials';
+            setPeek(null);
+            setOpen(true);
+            window.dispatchEvent(new CustomEvent('em-chat:open-email'));
+        }
         openRef.current = open;
-        useEffect(function () { if (open) setToasts([]); }, [open]);
+        useEffect(function () { if (open) { setToasts([]); setPeek(null); } }, [open]);
         function dismissToast(it) { setToasts(function (cur) { return cur.filter(function (x) { return x._key !== it._key; }); }); }
         function openEmail(it) {
             // Open the panel on Messages → Email, with that mail's inbox preselected.
@@ -485,27 +694,41 @@
             delete dockSeenRef.current[String(item.thread_id)];
         }
 
+        // Launcher summary for the hover pill: "2 chats · 201 emails".
+        var chatN = dock.length || unread;
+        var summary = [];
+        if (chatN > 0) summary.push(chatN + ' chat' + (chatN === 1 ? '' : 's'));
+        if (email.unread > 0) summary.push(email.unread + ' email' + (email.unread === 1 ? '' : 's'));
+        if (social.unread > 0) summary.push(social.unread + ' social');
+        var summaryText = summary.length ? summary.join(' · ') : 'No new messages';
         return html`
-          <div class=${'em-chat-widget ' + (isMobile ? 'is-mobile' : 'is-desktop')}>
-            <${EmailToasts} items=${toasts} onOpen=${openEmail} onDismiss=${dismissToast} />
-            <${UnreadDock} items=${dock} onOpen=${openThreadById} />
+          <div class=${'em-chat-widget em-chat-widget--tl ' + (isMobile ? 'is-mobile' : 'is-desktop') + (open ? ' is-open' : '')}>
             <button
               type="button"
-              class=${'em-chat-launcher ' + (open ? 'is-active' : '') + ((unread > 0 || email.unread > 0) ? ' has-unread' : '')}
-              aria-label=${'Open chat' + (unread ? ' (' + unread + ' unread message' + (unread === 1 ? '' : 's') + ')' : '') + (email.unread ? ' (' + email.unread + ' unread email' + (email.unread === 1 ? '' : 's') + ')' : '')}
+              class=${'em-chat-launcher ' + (open ? 'is-active' : '') + ((unread > 0 || email.unread > 0 || social.unread > 0) ? ' has-unread' : '') + ((email.unread > 0 && social.unread > 0) ? ' has-two-badges' : '')}
+              aria-expanded=${open ? 'true' : 'false'}
+              aria-label=${open ? 'Close messages' : ('Open messages' + (unread ? ' (' + unread + ' unread message' + (unread === 1 ? '' : 's') + ')' : '') + (email.unread ? ' (' + email.unread + ' unread email' + (email.unread === 1 ? '' : 's') + ')' : ''))}
               onClick=${function () {
                   // Only email waiting? Land straight on the inbox.
                   if (! open && email.unread > 0 && unread === 0) { window.__emPendingView = 'email'; window.dispatchEvent(new CustomEvent('em-chat:open-email')); }
+                  else if (! open && social.unread > 0 && unread === 0 && email.unread === 0) { window.__emPendingView = 'socials'; window.dispatchEvent(new CustomEvent('em-chat:open-email')); }
                   setOpen(! open);
               }}>
-              <span class="em-chat-launcher-icon" aria-hidden="true">💬</span>
-              ${unread > 0 && html`<span class="em-chat-launcher-badge" title=${unread + ' unread message' + (unread === 1 ? '' : 's')}>${unread > 99 ? '99+' : unread}</span>`}
-              ${email.unread > 0 && html`<span class="em-chat-launcher-badge em-chat-launcher-badge--email" title=${email.unread + ' unread email' + (email.unread === 1 ? '' : 's')}><i aria-hidden="true">✉</i>${email.unread > 99 ? '99+' : email.unread}</span>`}
+              <span class="em-chat-launcher-icon">${open ? emIco('close') : emBubbleIco()}</span>
+              ${!open && html`<span class="em-chat-launcher-label" aria-hidden="true"><b>Messages</b><small>${summaryText}</small></span>`}
+              ${!open && unread > 0 && html`<span class="em-chat-launcher-badge" title=${unread + ' unread message' + (unread === 1 ? '' : 's')}>${unread > 99 ? '99+' : unread}</span>`}
+              ${!open && social.unread > 0 && html`<span class="em-chat-launcher-badge em-chat-launcher-badge--social" title=${social.unread + ' unread social message' + (social.unread === 1 ? '' : 's')}>${emIco('socials')}${social.unread > 99 ? '99+' : social.unread}</span>`}
+              ${!open && email.unread > 0 && html`<span class="em-chat-launcher-badge em-chat-launcher-badge--email" title=${email.unread + ' unread email' + (email.unread === 1 ? '' : 's')}>${emIco('mail')}${email.unread > 99 ? '99+' : email.unread}</span>`}
             </button>
+            ${!open && html`<${MessagePeek} item=${peek}
+              onReply=${function (it) { setPeek(null); if (it && it.social_id) { openSocial(it); return; } if (isMobile) { setOpen(true); } else { openThreadById(it); } }}
+              onLater=${function () { setPeek(null); }} />`}
+            ${!open && !peek && html`<${EmailToasts} items=${toasts} onOpen=${openEmail} onDismiss=${dismissToast} />`}
             ${open && html`<${SwitcherPanel}
               seqGhost=${seqGhost}
               chatUnread=${unread}
               emailUnread=${email.unread}
+              socialUnread=${social.unread}
               isMobile=${isMobile}
               onClose=${function () { setOpen(false); }}
               onOpenThread=${openSwitcher} />`}
@@ -617,10 +840,12 @@
                 .then(function () { setDeptModal(null); loadOrg(); });
         }
         function deleteDepartment(dep) {
-            if (!window.confirm('Delete department "' + dep.name + '"? Its agents move to its parent level.')) { return; }
-            apiFetch({ url: psooRoot + '/org-chart/department/delete', method: 'POST', data: { group_id: gid, id: dep.id } })
-                .then(loadOrg)
-                .catch(orgFail);
+            window.gendConfirm('Delete department "' + dep.name + '"? Its agents move to its parent level.', { danger: true, ok: 'Delete' }).then(function (ok) {
+                if (!ok) return;
+                apiFetch({ url: psooRoot + '/org-chart/department/delete', method: 'POST', data: { group_id: gid, id: dep.id } })
+                    .then(loadOrg)
+                    .catch(orgFail);
+            });
         }
         function reparentDepartment(dep, parentId) {
             apiFetch({ url: psooRoot + '/org-chart/department', method: 'POST', data: { group_id: gid, id: dep.id, name: dep.name, parent: parentId || '' } })
@@ -666,11 +891,13 @@
         }
         function deleteAgent() {
             if (!editing || saving) return;
-            if (!window.confirm('Delete agent "' + editing.name + '"? It is deactivated on the group (its history stays).')) { return; }
-            setSaving(true);
-            apiFetch({ url: psooRoot + '/agents/deactivate', method: 'POST', data: { group_id: gid, slug: editing.slug } })
-                .then(function () { setSaving(false); setEditing(null); loadOrg(); })
-                .catch(function (e) { setSaving(false); setSaveErr(cleanError(e) || 'Could not delete this agent.'); });
+            window.gendConfirm('Delete agent "' + editing.name + '"? It is deactivated on the group (its history stays).', { danger: true, ok: 'Delete' }).then(function (ok) {
+                if (!ok) return;
+                setSaving(true);
+                apiFetch({ url: psooRoot + '/agents/deactivate', method: 'POST', data: { group_id: gid, slug: editing.slug } })
+                    .then(function () { setSaving(false); setEditing(null); loadOrg(); })
+                    .catch(function (e) { setSaving(false); setSaveErr(cleanError(e) || 'Could not delete this agent.'); });
+            });
         }
         function startChat(a) {
             props.onOpenThread({
@@ -1935,6 +2162,138 @@
     }
 
 
+    // Inbox picker for the Messages tab (2026-11-20): "All inboxes" or one inbox the user may read + answer as —
+    // their own, the connected Web App's agents, inboxes shared with them. Same look as the e-mail inbox picker.
+    function ChatIdentityPicker(props) {
+        var openState = useState(false); var open = openState[0], setOpen = openState[1];
+        var qState = useState(''); var q = qState[0], setQ = qState[1];
+        var items = props.items || [];
+        var isAll = props.value === 'all';
+        var me = items.filter(function (x) { return x.kind === 'self'; })[0] || items[0] || {};
+        var sel = isAll ? null : (items.filter(function (x) { return String(x.user_id) === String(props.value); })[0] || me);
+        var allUnread = items.reduce(function (a, x) { return a + (Number(x.unread) || 0); }, 0);
+        var needle = q.trim().toLowerCase();
+        var shown = items.filter(function (x) {
+            return !needle || ((x.display_name || '') + ' ' + (x.email || '')).toLowerCase().indexOf(needle) !== -1;
+        });
+        var KIND = { self: 'You', agent: 'Agent', shared: 'Shared with you' };
+        function pick(v) { props.onChange(v); setOpen(false); setQ(''); }
+        var unread = isAll ? allUnread : (Number(sel && sel.unread) || 0);
+        return html`
+          <div class=${'em-chat-idpick' + (open ? ' is-open' : '')}>
+            <button type="button" class="em-chat-idpick-card" aria-expanded=${open ? 'true' : 'false'} onClick=${function () { setOpen(!open); }}>
+              ${isAll
+                ? html`<span class="em-chat-idpick-face is-all" aria-hidden="true">⌘</span>`
+                : html`<img class="em-chat-idpick-face" src=${sel.avatar_url} alt="" />`}
+              <span class="em-chat-idpick-id">
+                <span class="em-chat-idpick-name">${isAll ? 'All inboxes' : sel.display_name}</span>
+                <span class="em-chat-idpick-sub">${isAll ? 'Merged view across every inbox you can read' : (sel.email || KIND[sel.kind] || '')}</span>
+              </span>
+              ${unread > 0 && html`<span class="em-chat-idpick-unread">${unread} unread</span>`}
+              <span class="em-chat-idpick-caret" aria-hidden="true">${open ? '▴' : '▾'}</span>
+            </button>
+            ${open && html`
+              <div class="em-chat-idpick-menu">
+                <input type="search" class="em-chat-idpick-filter" placeholder="Filter inboxes by name or address…"
+                  value=${q} onInput=${function (e) { setQ(e.target.value); }} autoFocus />
+                <div class="em-chat-idpick-list" role="listbox">
+                  ${(!needle || 'all inboxes'.indexOf(needle) !== -1) && html`
+                    <button type="button" role="option" aria-selected=${isAll ? 'true' : 'false'}
+                      class=${'em-chat-idpick-item' + (isAll ? ' is-active' : '')} onClick=${function () { pick('all'); }}>
+                      <span class="em-chat-idpick-face is-all" aria-hidden="true">⌘</span>
+                      <span class="em-chat-idpick-id">
+                        <span class="em-chat-idpick-name">All inboxes</span>
+                        <span class="em-chat-idpick-sub">${items.length} inboxes merged</span>
+                      </span>
+                      ${allUnread > 0 && html`<span class="em-chat-idpick-unread">${allUnread}</span>`}
+                    </button>`}
+                  ${shown.map(function (x) {
+                    var active = !isAll && sel && String(sel.user_id) === String(x.user_id);
+                    return html`
+                      <button type="button" role="option" key=${x.user_id} aria-selected=${active ? 'true' : 'false'}
+                        class=${'em-chat-idpick-item' + (active ? ' is-active' : '')} onClick=${function () { pick(x.kind === 'self' ? '' : String(x.user_id)); }}>
+                        <img class="em-chat-idpick-face" src=${x.avatar_url} alt="" loading="lazy" />
+                        <span class="em-chat-idpick-id">
+                          <span class="em-chat-idpick-name">${x.display_name}<span class=${'em-chat-idpick-kind is-' + x.kind}>${KIND[x.kind] || ''}${x.kind === 'shared' && !x.can_send ? ' · read only' : ''}</span></span>
+                          <span class="em-chat-idpick-sub">${x.email || ''}</span>
+                        </span>
+                        ${Number(x.unread) > 0 && html`<span class="em-chat-idpick-unread">${x.unread}</span>`}
+                      </button>`;
+                  })}
+                  ${shown.length === 0 && needle && html`<div class="em-chat-panel-empty">No inboxes match "${q}".</div>`}
+                </div>
+              </div>`}
+          </div>`;
+    }
+
+    // Apps tab hub filter (owner 2026-11-23): "All hubs" or one hub (group) → only that hub's
+    // chat channels and project workspaces. Same look as the inbox picker.
+    function HubPicker(props) {
+        var openState = useState(false); var open = openState[0], setOpen = openState[1];
+        var qState = useState(''); var q = qState[0], setQ = qState[1];
+        var items = props.items || [];
+        var isAll = !props.value;
+        var sel = isAll ? null : items.filter(function (x) { return String(x.group_id) === String(props.value); })[0];
+        if (!isAll && !sel) { isAll = true; }
+        var allUnread = items.reduce(function (a, x) { return a + (Number(x.unread) || 0); }, 0);
+        var needle = q.trim().toLowerCase();
+        var shown = items.filter(function (x) { return !needle || String(x.name || '').toLowerCase().indexOf(needle) !== -1; });
+        function pick(v) { props.onChange(v); setOpen(false); setQ(''); }
+        function face(x) {
+            return x.avatar ? html`<img class="em-chat-idpick-face is-hub" src=${x.avatar} alt="" loading="lazy" />`
+                : html`<span class="em-chat-idpick-face is-hub is-letter" aria-hidden="true">${String(x.name || '?').charAt(0)}</span>`;
+        }
+        useEffect(function () {
+            if (!open) return;
+            function onDoc(e) { if (!e.target.closest || !e.target.closest('.em-chat-hubpick')) setOpen(false); }
+            function onKey(e) { if (e.key === 'Escape') setOpen(false); }
+            document.addEventListener('mousedown', onDoc); document.addEventListener('keydown', onKey);
+            return function () { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
+        }, [open]);
+        return html`
+          <div class=${'em-chat-idpick em-chat-hubpick' + (open ? ' is-open' : '')}>
+            <button type="button" class="em-chat-idpick-card" aria-haspopup="listbox" aria-expanded=${open ? 'true' : 'false'} onClick=${function () { setOpen(!open); }}>
+              ${isAll ? html`<span class="em-chat-idpick-face is-all" aria-hidden="true">⌘</span>` : face(sel)}
+              <span class="em-chat-idpick-id">
+                <span class="em-chat-idpick-name">${isAll ? 'All hubs' : sel.name}</span>
+                <span class="em-chat-idpick-sub">${isAll ? 'Every hub you belong to' : 'Group chats and projects in this hub'}</span>
+              </span>
+              <span class="em-chat-idpick-caret" aria-hidden="true">${open ? '▴' : '▾'}</span>
+            </button>
+            ${open && html`
+              <div class="em-chat-idpick-menu">
+                ${items.length > 6 && html`<input type="search" class="em-chat-idpick-filter" placeholder="Filter hubs…"
+                  value=${q} onInput=${function (e) { setQ(e.target.value); }} autoFocus />`}
+                <div class="em-chat-idpick-list" role="listbox" aria-label="Hubs">
+                  ${(!needle || 'all hubs'.indexOf(needle) !== -1) && html`
+                    <button type="button" role="option" aria-selected=${isAll ? 'true' : 'false'}
+                      class=${'em-chat-idpick-item' + (isAll ? ' is-active' : '')} onClick=${function () { pick(''); }}>
+                      <span class="em-chat-idpick-face is-all" aria-hidden="true">⌘</span>
+                      <span class="em-chat-idpick-id">
+                        <span class="em-chat-idpick-name">All hubs</span>
+                        <span class="em-chat-idpick-sub">${items.length} hub${items.length === 1 ? '' : 's'}</span>
+                      </span>
+                      ${allUnread > 0 && html`<span class="em-chat-idpick-unread">${allUnread}</span>`}
+                    </button>`}
+                  ${shown.map(function (x) {
+                    var on = !isAll && String(sel.group_id) === String(x.group_id);
+                    return html`
+                      <button type="button" role="option" key=${x.group_id} aria-selected=${on ? 'true' : 'false'}
+                        class=${'em-chat-idpick-item' + (on ? ' is-active' : '')} onClick=${function () { pick(String(x.group_id)); }}>
+                        ${face(x)}
+                        <span class="em-chat-idpick-id">
+                          <span class="em-chat-idpick-name">${x.name}</span>
+                          <span class="em-chat-idpick-sub">${[x.channels ? x.channels + ' channel' + (x.channels === 1 ? '' : 's') : '', x.projects ? x.projects + ' project' + (x.projects === 1 ? '' : 's') : ''].filter(Boolean).join(' · ')}</span>
+                        </span>
+                        ${Number(x.unread) > 0 && html`<span class="em-chat-idpick-unread">${x.unread}</span>`}
+                      </button>`;
+                  })}
+                  ${shown.length === 0 && needle && html`<div class="em-chat-panel-empty">No hubs match "${q}".</div>`}
+                </div>
+              </div>`}
+          </div>`;
+    }
+
     // v8.6.4: Messages → Members — profile-messages parity
     // (/members/{me}/messages/): Inbox / Starred / Sent / Compose /
     // Notices / Search pill tabs, "Search members to start a new
@@ -1955,13 +2314,43 @@
         var mResState = useState({ loading: false, items: [] });
         var mRes = mResState[0], setMRes = mResState[1];
         var searchRef = wp.element.useRef ? wp.element.useRef(null) : { current: null };
+        // Inbox picker (2026-11-20): inboxes this user may read + answer as (own, the connected Web App's agents,
+        // shared inboxes). null = still loading; the picker only shows when there is more than one.
+        var idsState = useState(null); var identities = idsState[0], setIdentities = idsState[1];
+        var hdSlotState = useState(null); var hdSlot = hdSlotState[0], setHdSlot = hdSlotState[1];
+        useEffect(function () { setHdSlot(document.querySelector('.em-chat-panel .em-chat-panel-hdslot')); }, []);
+        var asState = useState(''); var asUser = asState[0], setAsUser = asState[1];
+        function loadIdentities(first) {
+            return restGet('identities')
+                .then(function (d) {
+                    var items = (d && d.items) || [];
+                    setIdentities(items);
+                    if (first && items.length > 1) { setAsUser('all'); }
+                })
+                .catch(function () { if (first) { setIdentities([]); } });
+        }
+        useEffect(function () { loadIdentities(true); }, []);
+        var idRefreshRef = useRef(null);
+        function refreshIdentitiesSoon() {
+            clearTimeout(idRefreshRef.current);
+            idRefreshRef.current = setTimeout(function () { loadIdentities(false); }, 1500); // after the read is saved
+        }
+        useEffect(function () { return function () { clearTimeout(idRefreshRef.current); }; }, []);
+        var asSuffix = asUser ? '&as_user=' + encodeURIComponent(asUser) : '';
+        function asQ(t) { return t && t.as_user ? '?as_user=' + t.as_user : ''; }
+        function rowKey(t) { return t.id + ':' + (t.as_user || 0); }
         // Members / Projects / Agents (2026-11-12). Members and Agents filter the conversation list; Projects lists
         // every workspace the member is in (em/v1/chat/projects), each with its group chat.
-        var kindState = useState('members'); var kind = kindState[0], setKind = kindState[1];
+        // Owner 2026-11-15: the widget's top tabs pick the kind (props.kind); the side row only shows when no kind is passed.
+        var kindState = useState('members'); var kind = props.kind || kindState[0], setKind = kindState[1];
+        useEffect(function () { if (props.kind === 'projects') { loadProjects(); } }, [props.kind]);
         var kqState = useState({ projects: '', agents: '' }); var kq = kqState[0], setKq = kqState[1];
         var projState = useState({ loading: true, items: [] }); var projs = projState[0], setProjs = projState[1];
         var appsState = useState([]); var apps = appsState[0], setApps = appsState[1];
         var openAppsState = useState({}); var openApps = openAppsState[0], setOpenApps = openAppsState[1];
+        var hubSelState = useState(function () { try { return sessionStorage.getItem('emHubSel.' + cfg.currentUserId) || ''; } catch (e) { return ''; } });
+        var hubSel = hubSelState[0], setHubSelRaw = hubSelState[1];
+        function setHubSel(v) { setHubSelRaw(v); setActive(null); try { sessionStorage.setItem('emHubSel.' + cfg.currentUserId, v || ''); } catch (e) {} }
         function loadProjects() {
             restGet('projects').then(function (d) { setProjs({ loading: false, items: (d && d.items) || [] }); })
                 .catch(function () { setProjs({ loading: false, items: [] }); });
@@ -1975,18 +2364,19 @@
             var h = setInterval(function () {
                 if (document.visibilityState !== 'visible') return;
                 loadProjects();
-                if (box !== 'notices') {
-                    restGet('threads?box=' + (box === 'sent' ? 'sentbox' : box))
+                if (identities !== null && identities.length > 1) { loadIdentities(false); }
+                if (box !== 'notices' && identities !== null) {
+                    restGet('threads?box=' + (box === 'sent' ? 'sentbox' : box) + asSuffix)
                         .then(function (d) { setTh(function (cur) { return { loading: false, items: d.items || [], err: '' }; }); })
                         .catch(function () {});
                 }
             }, 30000);
             return function () { clearInterval(h); };
-        }, [box]);
+        }, [box, asUser, identities === null]);
 
         function loadThreads(b) {
             setTh(function (cur) { return { loading: true, items: cur.items, err: '' }; });
-            restGet('threads?box=' + (b === 'sent' ? 'sentbox' : b))
+            restGet('threads?box=' + (b === 'sent' ? 'sentbox' : b) + asSuffix)
                 .then(function (d) { setTh({ loading: false, items: d.items || [], err: '' }); setSel({}); })
                 .catch(function (e) { setTh({ loading: false, items: [], err: cleanError(e) }); });
         }
@@ -1999,8 +2389,9 @@
                 }
                 return;
             }
+            if (identities === null) { return; } // wait for the picker's default (All inboxes) before the first load
             loadThreads(box);
-        }, [box]);
+        }, [box, asUser, identities === null]);
 
         // Member type-ahead ("Search members to start a new conversation…").
         useEffect(function () {
@@ -2017,66 +2408,96 @@
         var activeState = useState(null); var active = activeState[0], setActive = activeState[1];
         function openHere(t) {
             if (t && t.id && t.unread > 0) {
-                patchThread(t.id, { unread: 0 });
+                patchThread(rowKey(t), { unread: 0 });
+                // The picker counts unread messages per inbox: take this conversation's off right away.
+                var n = Number(t.unread) || 0;
+                setIdentities(function (cur) {
+                    if (!cur) return cur;
+                    var self = cur.filter(function (x) { return x.kind === 'self'; })[0];
+                    var owner = t.as_user ? Number(t.as_user) : (self ? Number(self.user_id) : 0);
+                    return cur.map(function (x) {
+                        return Number(x.user_id) === owner ? Object.assign({}, x, { unread: Math.max(0, (Number(x.unread) || 0) - n) }) : x;
+                    });
+                });
+                refreshIdentitiesSoon();
             }
             setActive(t);
         }
         function startWith(u) {
-            // Reuse an existing conversation with this member when there is one.
+            // Writing as the inbox picked above (an agent / a shared inbox), or as yourself in "All inboxes".
+            var acting = (asUser && asUser !== 'all') ? Number(asUser) : 0;
+            var who = acting ? (identities || []).filter(function (x) { return Number(x.user_id) === acting; })[0] : null;
+            if (who && who.kind === 'self') { acting = 0; who = null; }
+            // Reuse an existing conversation with this member (in that same inbox) when there is one.
             var existing = th.items.filter(function (t) {
-                return (t.others || []).some(function (o) { return String(o.user_id) === String(u.user_id); });
+                return Number(t.as_user || 0) === acting
+                    && (t.others || []).some(function (o) { return String(o.user_id) === String(u.user_id); });
             })[0];
             setActive(existing || {
                 id: 0,
+                as_user: acting,
+                as_name: who ? who.display_name : null,
+                as_avatar: who ? who.avatar_url : null,
+                as_can_send: who ? !!who.can_send : true,
                 others: [{ user_id: u.user_id, display_name: u.display_name, avatar_url: u.avatar_url }],
             });
             setMq('');
         }
 
-        function patchThread(id, patch) {
+        function patchThread(key, patch) {
             setTh(function (cur) {
                 return { loading: cur.loading, err: cur.err, items: cur.items.map(function (t) {
-                    return t.id === id ? Object.assign({}, t, patch) : t;
+                    return rowKey(t) === key ? Object.assign({}, t, patch) : t;
                 }) };
             });
         }
-        function dropThread(id) {
+        function dropThread(key) {
             setTh(function (cur) {
-                return { loading: cur.loading, err: cur.err, items: cur.items.filter(function (t) { return t.id !== id; }) };
+                return { loading: cur.loading, err: cur.err, items: cur.items.filter(function (t) { return rowKey(t) !== key; }) };
             });
         }
         function actStar(t) {
             var next = !t.starred;
-            patchThread(t.id, { starred: next });
-            if (box === 'starred' && !next) { dropThread(t.id); }
-            apiFetch({ url: emRoot + '/chat/threads/' + t.id + '/star', method: 'POST', data: { starred: next ? '1' : '0' } }).catch(function () {});
+            patchThread(rowKey(t), { starred: next });
+            if (box === 'starred' && !next) { dropThread(rowKey(t)); }
+            apiFetch({ url: emRoot + '/chat/threads/' + t.id + '/star' + asQ(t), method: 'POST', data: { starred: next ? '1' : '0' } }).catch(function () {});
         }
         function actToggleRead(t) {
             if (t.unread > 0) {
-                patchThread(t.id, { unread: 0 });
-                restPost('threads/' + t.id + '/read').catch(function () {});
+                patchThread(rowKey(t), { unread: 0 });
+                restPost('threads/' + t.id + '/read' + asQ(t)).catch(function () {});
             } else {
-                patchThread(t.id, { unread: 1 });
-                apiFetch({ url: emRoot + '/chat/threads/' + t.id + '/unread', method: 'POST' }).catch(function () {});
+                patchThread(rowKey(t), { unread: 1 });
+                apiFetch({ url: emRoot + '/chat/threads/' + t.id + '/unread' + asQ(t), method: 'POST' }).catch(function () {});
             }
         }
         function actDelete(t) {
-            if (!window.confirm('Delete this conversation? (It stays for the other participants.)')) { return; }
-            dropThread(t.id);
-            apiFetch({ url: emRoot + '/chat/threads/' + t.id + '/delete', method: 'POST' }).catch(function () {});
+            window.gendConfirm('Delete this conversation? (It stays for the other participants.)', { danger: true, ok: 'Delete' }).then(function (ok) {
+                if (!ok) return;
+                dropThread(rowKey(t));
+                apiFetch({ url: emRoot + '/chat/threads/' + t.id + '/delete' + asQ(t), method: 'POST' }).catch(function () {});
+            });
         }
         function applyBulk() {
-            var ids = Object.keys(sel).filter(function (k) { return sel[k]; }).map(Number);
-            if (!ids.length || !bulk) { return; }
-            if (bulk === 'delete' && !window.confirm('Delete ' + ids.length + ' conversation' + (ids.length === 1 ? '' : 's') + '?')) { return; }
-            ids.forEach(function (id) {
-                var t = th.items.filter(function (x) { return x.id === id; })[0];
+            var keys = Object.keys(sel).filter(function (k) { return sel[k]; });
+            if (!keys.length || !bulk) { return; }
+            if (bulk === 'delete') {
+                window.gendConfirm('Delete ' + keys.length + ' conversation' + (keys.length === 1 ? '' : 's') + '? They stay for the other participants.', { danger: true, ok: 'Delete' })
+                    .then(function (ok) { if (ok) { runBulk(keys, bulk); } });
+                return;
+            }
+            runBulk(keys, bulk);
+        }
+        function runBulk(keys, bulk) {
+            keys.forEach(function (key) {
+                var t = th.items.filter(function (x) { return rowKey(x) === key; })[0];
                 if (!t) return;
-                if (bulk === 'read')   { patchThread(id, { unread: 0 }); restPost('threads/' + id + '/read').catch(function () {}); }
-                if (bulk === 'unread') { patchThread(id, { unread: 1 }); apiFetch({ url: emRoot + '/chat/threads/' + id + '/unread', method: 'POST' }).catch(function () {}); }
-                if (bulk === 'star')   { patchThread(id, { starred: true });  apiFetch({ url: emRoot + '/chat/threads/' + id + '/star', method: 'POST', data: { starred: '1' } }).catch(function () {}); }
-                if (bulk === 'unstar') { patchThread(id, { starred: false }); apiFetch({ url: emRoot + '/chat/threads/' + id + '/star', method: 'POST', data: { starred: '0' } }).catch(function () {}); }
-                if (bulk === 'delete') { dropThread(id); apiFetch({ url: emRoot + '/chat/threads/' + id + '/delete', method: 'POST' }).catch(function () {}); }
+                var id = t.id, q = asQ(t);
+                if (bulk === 'read')   { patchThread(key, { unread: 0 }); restPost('threads/' + id + '/read' + q).catch(function () {}); }
+                if (bulk === 'unread') { patchThread(key, { unread: 1 }); apiFetch({ url: emRoot + '/chat/threads/' + id + '/unread' + q, method: 'POST' }).catch(function () {}); }
+                if (bulk === 'star')   { patchThread(key, { starred: true });  apiFetch({ url: emRoot + '/chat/threads/' + id + '/star' + q, method: 'POST', data: { starred: '1' } }).catch(function () {}); }
+                if (bulk === 'unstar') { patchThread(key, { starred: false }); apiFetch({ url: emRoot + '/chat/threads/' + id + '/star' + q, method: 'POST', data: { starred: '0' } }).catch(function () {}); }
+                if (bulk === 'delete') { dropThread(key); apiFetch({ url: emRoot + '/chat/threads/' + id + '/delete' + q, method: 'POST' }).catch(function () {}); }
             });
             setSel({});
             setBulk('');
@@ -2088,6 +2509,8 @@
         th.items.forEach(function (t) { if (t.unread > 0 && !t.is_group) kindUnread[kindOf(t)] += 1; });
         projs.items.forEach(function (p) { if (p.thread && p.thread.unread > 0) kindUnread.projects += 1; });
         apps.forEach(function (a) { if (a.unread > 0) kindUnread.projects += 1; });
+        var kindUnreadKey = kindUnread.members + ',' + kindUnread.projects + ',' + kindUnread.agents;
+        useEffect(function () { if (props.onKindUnread) { props.onKindUnread(kindUnread); } }, [kindUnreadKey]);
         var shown = th.items.filter(function (t) {
             if (kindOf(t) !== kind) return false;
             var nd = kind === 'agents' ? kq.agents.trim().toLowerCase() : needle;
@@ -2100,11 +2523,11 @@
             var hay = ((other.display_name || '') + ' ' + (t.subject || '') + ' ' + (t.last_message_excerpt || '')).toLowerCase();
             return hay.indexOf(needle) !== -1;
         });
-        var allSelected = shown.length > 0 && shown.every(function (t) { return sel[t.id]; });
-        var anySelected = shown.some(function (t) { return sel[t.id]; });
+        var allSelected = shown.length > 0 && shown.every(function (t) { return sel[rowKey(t)]; });
+        var anySelected = shown.some(function (t) { return sel[rowKey(t)]; });
         function toggleAll() {
             var next = {};
-            if (!allSelected) { shown.forEach(function (t) { next[t.id] = true; }); }
+            if (!allSelected) { shown.forEach(function (t) { next[rowKey(t)] = true; }); }
             setSel(next);
         }
         function fmtDate(iso) {
@@ -2149,13 +2572,29 @@
             setActive(p.thread ? Object.assign({}, p.thread, { is_group: true, project_id: p.project_id, project_title: p.title, project_avatar: p.avatar })
                 : { id: 0, is_group: true, project_id: p.project_id, project_title: p.title, project_avatar: p.avatar, others: [] });
         }
+        // Hub list for the Apps filter: every app (group) plus the groups of the member's project workspaces.
+        var hubMap = {}, hubs = [];
+        apps.forEach(function (a) {
+            hubMap[a.group_id] = { group_id: a.group_id, name: a.name, avatar: a.avatar, unread: Number(a.unread) || 0, channels: (a.channels || []).length, projects: 0 };
+            hubs.push(hubMap[a.group_id]);
+        });
+        projs.items.forEach(function (p) {
+            if (!p.group_id) return;
+            if (!hubMap[p.group_id]) { hubMap[p.group_id] = { group_id: p.group_id, name: p.group_name || ('Hub ' + p.group_id), avatar: '', unread: 0, channels: 0, projects: 0 }; hubs.push(hubMap[p.group_id]); }
+            hubMap[p.group_id].projects += 1;
+            if (p.thread && p.thread.unread > 0) hubMap[p.group_id].unread += p.thread.unread;
+        });
+        hubs.sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+        var hubOn = hubSel && hubMap[hubSel] ? String(hubSel) : '';
         var pneedle = kq.projects.trim().toLowerCase();
         var projShown = projs.items.filter(function (p) {
+            if (hubOn && String(p.group_id) !== hubOn) return false;
             return !pneedle || ((p.title || '') + ' ' + (p.group_name || '')).toLowerCase().indexOf(pneedle) !== -1;
         });
         var appIds = {};
         apps.forEach(function (a) { appIds[a.group_id] = true; });
         var appsShown = apps.filter(function (a) {
+            if (hubOn && String(a.group_id) !== hubOn) return false;
             if (!pneedle) return true;
             var hay = (a.name + ' ' + a.channels.map(function (c) { return c.name; }).join(' ')).toLowerCase();
             return hay.indexOf(pneedle) !== -1 || projShown.some(function (p) { return p.group_id === a.group_id; });
@@ -2227,14 +2666,14 @@
 
         function renderConv(t, i) {
             var other = (t.others && t.others[0]) || {};
-            var isActive = !!(active && active.id && active.id === t.id);
+            var isActive = !!(active && active.id && active.id === t.id && Number(active.as_user || 0) === Number(t.as_user || 0));
             var excerpt = emDecode(t.last_message_excerpt);
             var subj = emDecode(t.subject);
             return html`
-              <div key=${t.id} style=${{ '--em-i': Math.min(i, 12) }}
+              <div key=${rowKey(t)} style=${{ '--em-i': Math.min(i, 12) }}
                 class=${'em-msgr-conv' + (t.unread > 0 ? ' is-unread' : '') + (isActive ? ' is-active' : '')}>
                 <button type="button" class="em-msgr-conv-main"
-                  onMouseDown=${function () { if (window.emChatPrefetchThread) { window.emChatPrefetchThread(t.id); } }}
+                  onMouseDown=${function () { if (!t.as_user && window.emChatPrefetchThread) { window.emChatPrefetchThread(t.id); } }}
                   onClick=${function () { openHere(t); }}>
                   <span class="em-msgr-ava-wrap">
                     <img class="em-msgr-ava" src=${other.avatar_url || ''} alt="" />
@@ -2249,6 +2688,11 @@
                       <span class="em-msgr-conv-prev">${excerpt || subj || 'No messages yet'}</span>
                       ${t.unread > 0 && html`<span class="em-msgr-badge">${t.unread}</span>`}
                     </span>
+                    ${asUser === 'all' && t.as_user ? html`
+                      <span class="em-chat-dm-via" title=${'In ' + (t.as_name || 'this') + '’s inbox'}>
+                        ${t.as_avatar ? html`<img src=${t.as_avatar} alt="" />` : null}
+                        <span>${t.as_name || ''}</span>
+                      </span>` : null}
                   </span>
                 </button>
                 <span class="em-msgr-conv-acts">
@@ -2257,28 +2701,35 @@
                   <button type="button" class="em-msgr-act" title=${t.unread > 0 ? 'Mark read' : 'Mark unread'}
                     onClick=${function () { actToggleRead(t); }}>${t.unread > 0 ? '✓' : '●'}</button>
                   <button type="button" class="em-msgr-act em-msgr-act--del" title="Delete"
-                    onClick=${function () { if (active && active.id === t.id) { setActive(null); } actDelete(t); }}>🗑</button>
+                    onClick=${function () { if (isActive) { setActive(null); } actDelete(t); }}>🗑</button>
                 </span>
               </div>`;
         }
 
+        // 2026-11-23 restyle: on desktop the inbox picker sits in the panel header ("All inboxes" pill).
+        var idPicker = kind !== 'projects' && identities && identities.length > 1
+            ? html`<${ChatIdentityPicker} items=${identities} value=${asUser} onChange=${function (v) { setActive(null); setAsUser(v); }} />`
+            : (kind === 'projects' && hubs.length > 0
+                ? html`<${HubPicker} items=${hubs} value=${hubOn} onChange=${setHubSel} />`
+                : null);
+        var idInHeader = !!(idPicker && hdSlot && createPortal && window.innerWidth >= 720);
         return html`
           <div class=${'em-msgr' + (active ? ' has-active' : '')}>
+            ${idInHeader && createPortal(idPicker, hdSlot)}
             <aside class="em-msgr-side">
-              <div class="em-msgr-kinds" role="tablist" aria-label="Conversation type">
+              ${!idInHeader && idPicker}
+              ${!props.kind && html`<div class="em-msgr-kinds" role="tablist" aria-label="Conversation type">
                 ${KINDS.map(function (k) {
                   var n = kindUnread[k[0]];
                   return html`<button type="button" key=${k[0]} role="tab" aria-selected=${kind === k[0] ? 'true' : 'false'}
                     class=${'em-msgr-kind' + (kind === k[0] ? ' is-active' : '')}
                     onClick=${function () { setKind(k[0]); if (k[0] === 'projects') { loadProjects(); } }}>${k[1]}${n > 0 ? html`<span class="em-msgr-badge">${n}</span>` : null}</button>`;
                 })}
-              </div>
-              <div class="em-msgr-side-head">
-                <h3 class="em-msgr-title">Messages${unreadTotal > 0 ? html`<span class="em-msgr-badge">${unreadTotal}</span>` : null}</h3>
-                ${kind === 'members' && html`<button type="button" class="em-msgr-invite" onClick=${function () { props.onInvite && props.onInvite(); }}>＋ Invite</button>`}
-              </div>
+              </div>`}
+              <div class="em-msgr-scroll">
+              <div class="em-msgr-side-head em-msgr-side-head--search">
               ${kind === 'members' && html`              <div class="em-msgr-search">
-                <span class="em-msgr-search-ico" aria-hidden="true">⌕</span>
+                <span class="em-msgr-search-ico">${emIco('search')}</span>
                 <input ref=${searchRef} type="search" placeholder="Search or start a new chat…"
                   value=${mq} onInput=${function (e) { setMq(e.target.value); }} />
                 ${mq && html`
@@ -2301,22 +2752,24 @@
               </div>`}
               ${kind !== 'members' && html`
                 <div class="em-msgr-search">
-                  <span class="em-msgr-search-ico" aria-hidden="true">⌕</span>
+                  <span class="em-msgr-search-ico">${emIco('search')}</span>
                   <input type="search" placeholder=${kind === 'projects' ? 'Search apps, channels and workspaces…' : 'Search agent conversations…'}
                     value=${kq[kind] || ''} onInput=${function (e) { var v = e.target.value; setKq(function (cur) { var n2 = Object.assign({}, cur); n2[kind] = v; return n2; }); }} />
                 </div>
               `}
+                ${kind === 'members' && html`<button type="button" class="em-msgr-invite" onClick=${function () { props.onInvite && props.onInvite(); }}>＋ Invite</button>`}
+              </div>
               ${kind !== 'projects' && html`<div class="em-msgr-pills" role="tablist" aria-label="Conversation filter">
                 ${MBOX.map(function (v) {
                   return html`<button type="button" key=${v[0]} role="tab" aria-selected=${box === v[0] ? 'true' : 'false'}
                     class=${'em-msgr-pill' + (box === v[0] ? ' is-active' : '')}
-                    onClick=${function () { setBox(v[0]); }}>${v[1]}</button>`;
+                    onClick=${function () { setBox(v[0]); }}>${v[1]}${v[0] === 'inbox' && (kindUnread[kind] || 0) > 0 ? html`<span class="em-msgr-badge">${kindUnread[kind]}</span>` : null}</button>`;
                 })}
               </div>`}
               <div class="em-msgr-list">
                 ${kind === 'projects' ? html`
                   ${projs.loading && projs.items.length === 0 && apps.length === 0 && html`<div class="em-msgr-empty-sm">Loading your apps…</div>`}
-                  ${!projs.loading && appsShown.length === 0 && otherWs.length === 0 && html`<div class="em-msgr-empty-sm">${(projs.items.length || apps.length) ? 'Nothing matches.' : 'You are not in any apps yet. Their chat channels and workspace chats appear here.'}</div>`}
+                  ${!projs.loading && appsShown.length === 0 && otherWs.length === 0 && html`<div class="em-msgr-empty-sm">${(projs.items.length || apps.length) ? (hubOn && !pneedle ? 'No group chats or projects in this hub yet.' : 'Nothing matches.') : 'You are not in any apps yet. Their chat channels and workspace chats appear here.'}</div>`}
                   ${appsShown.map(renderApp)}
                   ${otherWs.length > 0 && html`<div class="em-msgr-app-sep">Other workspaces</div>`}
                   ${otherWs.map(renderProject)}
@@ -2340,6 +2793,7 @@
                   ${shown.map(renderConv)}
                 `}
               </div>
+              </div>
             </aside>
             <section class="em-msgr-main">
               ${active && active.gchat ? html`
@@ -2348,14 +2802,14 @@
                   onBack=${function () { setActive(null); loadProjects(); }} />
               ` : active ? html`
                 <${ChatBox}
-                  key=${active.id || (active.is_group ? ('proj-' + active.project_id) : ('new-' + ((active.others && active.others[0] && active.others[0].user_id) || '')))}
+                  key=${(active.as_user ? 'as' + active.as_user + '-' : '') + (active.id || (active.is_group ? ('proj-' + active.project_id) : ('new-' + ((active.others && active.others[0] && active.others[0].user_id) || ''))))}
                   thread=${active}
                   embedded=${true}
                   onBack=${function () { setActive(null); }}
-                  onUpdate=${function (updated) { setActive(updated); loadThreads(box); loadProjects(); }} />
+                  onUpdate=${function (updated) { setActive(updated); loadThreads(box); loadProjects(); refreshIdentitiesSoon(); }} />
               ` : html`
                 <div class="em-msgr-empty">
-                  <div class="em-msgr-empty-orb" aria-hidden="true">💬</div>
+                  <div class="em-msgr-empty-orb">${emBubbleIco()}</div>
                   <h3>Your conversations</h3>
                   <p>Pick a conversation on the left, or search for a member to start a new one.</p>
                 </div>
@@ -2364,6 +2818,1844 @@
           </div>`;
     }
 
+
+    // Socials UI as a factory (2026-12-01): the chat widget uses the owner routes; group Marketing → Socials mounts the
+    // same screens on bm/v1/groups/<id>/social/ (window.GendSocials.mount).
+    function emMakeSocials(SOC_ROOT, SOC_OPTS) {
+        SOC_OPTS = SOC_OPTS || {};
+    // ── Socials tab (2026-12-01): Instagram + Facebook Page DMs and comments (blog-manager BM_Inbox) ──
+    // Owners only for now (cfg.hasSocials). REST bm/v1/social-inbox/*; tokens never reach the browser.
+    function socGet(path) { return apiFetch({ url: SOC_ROOT + path, method: 'GET' }); }
+    function socPost(path, data) { return apiFetch({ url: SOC_ROOT + path, method: 'POST', data: data || {} }); }
+    function socWho(c) { c = c || {}; return c.name || (c.handle ? '@' + c.handle : 'Someone'); }
+    function socPlat(p) { return p === 'instagram' ? 'Instagram' : (p === 'facebook' ? 'Facebook' : p); }
+    function SocPlatBadge(props) {
+        return html`<span class=${'em-soc-plat is-' + (props.platform || 'x')} title=${socPlat(props.platform)} aria-label=${socPlat(props.platform)}>${emIco(props.platform === 'instagram' ? 'ig' : 'fb')}</span>`;
+    }
+    function socLeft(iso) {
+        if (!iso) return '';
+        var ms = new Date(iso).getTime() - Date.now();
+        if (isNaN(ms) || ms <= 0) return '';
+        var h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+        return h > 0 ? h + 'h ' + m + 'm' : m + 'm';
+    }
+
+    function SocialAccountPicker(props) {
+        var openState = useState(false); var open = openState[0], setOpen = openState[1];
+        var items = (props.items || []).filter(function (a) { return a.inbox_on; });
+        var sel = props.value ? items.filter(function (a) { return String(a.id) === String(props.value); })[0] : null;
+        var total = items.reduce(function (n, a) { return n + (Number(a.unread) || 0); }, 0);
+        function pick(v) { props.onChange(v); setOpen(false); }
+        useEffect(function () {
+            if (!open) return;
+            function onDoc(e) { if (!e.target.closest || !e.target.closest('.em-soc-pick')) setOpen(false); }
+            function onKey(e) { if (e.key === 'Escape') setOpen(false); }
+            document.addEventListener('mousedown', onDoc); document.addEventListener('keydown', onKey);
+            return function () { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
+        }, [open]);
+        function face(a) {
+            return html`<span class="em-soc-pick-face">${a.picture ? html`<img class="em-chat-idpick-face is-hub" src=${a.picture} alt="" loading="lazy" />` : html`<span class="em-chat-idpick-face is-hub is-letter">${String(a.name || '?').charAt(0)}</span>`}<${SocPlatBadge} platform=${a.platform} /></span>`;
+        }
+        return html`
+          <div class=${'em-chat-idpick em-chat-hubpick em-soc-pick' + (open ? ' is-open' : '')}>
+            <button type="button" class="em-chat-idpick-card" aria-haspopup="listbox" aria-expanded=${open ? 'true' : 'false'} onClick=${function () { setOpen(!open); }}>
+              ${sel ? face(sel) : html`<span class="em-chat-idpick-face is-all" aria-hidden="true">${emIco('socials')}</span>`}
+              <span class="em-chat-idpick-id">
+                <span class="em-chat-idpick-name">${sel ? sel.name : 'All accounts'}</span>
+                <span class="em-chat-idpick-sub">${sel ? socPlat(sel.platform) + ' messages and comments' : items.length + ' connected account' + (items.length === 1 ? '' : 's')}</span>
+              </span>
+              <span class="em-chat-idpick-caret" aria-hidden="true">${open ? '▴' : '▾'}</span>
+            </button>
+            ${open && html`
+              <div class="em-chat-idpick-menu">
+                <div class="em-chat-idpick-list" role="listbox" aria-label="Social accounts">
+                  <button type="button" role="option" aria-selected=${!sel ? 'true' : 'false'} class=${'em-chat-idpick-item' + (!sel ? ' is-active' : '')} onClick=${function () { pick(''); }}>
+                    <span class="em-chat-idpick-face is-all" aria-hidden="true">${emIco('socials')}</span>
+                    <span class="em-chat-idpick-id"><span class="em-chat-idpick-name">All accounts</span><span class="em-chat-idpick-sub">Every inbox in one list</span></span>
+                    ${total > 0 && html`<span class="em-chat-idpick-unread">${total}</span>`}
+                  </button>
+                  ${items.map(function (a) {
+                    var on = sel && sel.id === a.id;
+                    return html`
+                      <button type="button" role="option" key=${a.id} aria-selected=${on ? 'true' : 'false'} class=${'em-chat-idpick-item' + (on ? ' is-active' : '')} onClick=${function () { pick(String(a.id)); }}>
+                        ${face(a)}
+                        <span class="em-chat-idpick-id"><span class="em-chat-idpick-name">${a.name}</span><span class="em-chat-idpick-sub">${socPlat(a.platform)}</span></span>
+                        ${a.unread > 0 && html`<span class="em-chat-idpick-unread">${a.unread}</span>`}
+                      </button>`;
+                  })}
+                  <button type="button" class="em-chat-idpick-item em-soc-pick-manage" onClick=${function () { setOpen(false); props.onManage(); }}>
+                    <span class="em-chat-idpick-face is-all" aria-hidden="true">⚙</span>
+                    <span class="em-chat-idpick-id"><span class="em-chat-idpick-name">Manage inboxes</span><span class="em-chat-idpick-sub">Turn accounts on or off, re-sync</span></span>
+                  </button>
+                </div>
+              </div>`}
+          </div>`;
+    }
+
+    function SocialsSetup(props) {
+        var busyState = useState({}); var busy = busyState[0], setBusy = busyState[1];
+        var msgState = useState({}); var msgs = msgState[0], setMsgs = msgState[1];
+        function act(a, what) {
+            setBusy(function (c) { var n = Object.assign({}, c); n[a.id] = what; return n; });
+            setMsgs(function (c) { var n = Object.assign({}, c); delete n[a.id]; return n; });
+            socPost('accounts/' + a.id + '/' + what).then(function (d) {
+                var note = what === 'disable' ? 'Inbox turned off.' : ((d && typeof d.synced === 'number') ? 'Loaded ' + d.synced + ' message' + (d.synced === 1 ? '' : 's') + '.' : 'Done.');
+                if (d && d.sync_error) note = 'Inbox on, but loading history failed: ' + d.sync_error;
+                setMsgs(function (c) { var n = Object.assign({}, c); n[a.id] = { ok: !(d && d.sync_error), text: note }; return n; });
+                props.onChanged();
+            }).catch(function (e) {
+                setMsgs(function (c) { var n = Object.assign({}, c); n[a.id] = { ok: false, text: cleanError(e) }; return n; });
+            }).then(function () { setBusy(function (c) { var n = Object.assign({}, c); delete n[a.id]; return n; }); });
+        }
+        var list = props.accounts || [];
+        return html`
+          <div class="em-soc-setup">
+            <div class="em-soc-setup-hero">
+              <div class="em-msgr-empty-orb">${emIco('socials')}</div>
+              <h3>Social inboxes</h3>
+              <p>Turn on an account to see its direct messages and post comments here, reply to them, and get notified when new ones arrive.</p>
+            </div>
+            ${list.length === 0 && html`<div class="em-msgr-empty-sm">${SOC_OPTS.connectHint || 'No Facebook Page or Instagram account is connected yet. Connect one in Content Campaigns → Social.'}</div>`}
+            <div class="em-soc-setup-list">
+              ${list.map(function (a) {
+                var b = busy[a.id], m = msgs[a.id];
+                return html`
+                  <div class="em-soc-setup-row" key=${a.id}>
+                    <span class="em-soc-pick-face">${a.picture ? html`<img class="em-msgr-ava" src=${a.picture} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${String(a.name || '?').charAt(0)}</span>`}<${SocPlatBadge} platform=${a.platform} /></span>
+                    <span class="em-soc-setup-id">
+                      <b>${a.name}</b>
+                      <small>${socPlat(a.platform)} · ${a.inbox_on ? 'Inbox on' : 'Inbox off'}</small>
+                      ${m && html`<small class=${m.ok ? 'is-ok' : 'is-err'}>${m.text}</small>`}
+                    </span>
+                    <span class="em-soc-setup-acts">
+                      ${a.inbox_on && html`<button type="button" class="em-soc-btn" disabled=${!!b} onClick=${function () { act(a, 'sync'); }}>${b === 'sync' ? 'Loading…' : 'Re-sync'}</button>`}
+                      <button type="button" class=${'em-soc-btn' + (a.inbox_on ? '' : ' is-primary')} disabled=${!!b}
+                        onClick=${function () { act(a, a.inbox_on ? 'disable' : 'enable'); }}>
+                        ${b === 'enable' ? 'Turning on…' : (b === 'disable' ? 'Turning off…' : (a.inbox_on ? 'Turn off' : 'Turn on inbox'))}
+                      </button>
+                    </span>
+                  </div>`;
+              })}
+            </div>
+            ${props.canClose && html`<button type="button" class="em-soc-btn em-soc-setup-done" onClick=${props.onClose}>Back to messages</button>`}
+          </div>`;
+    }
+
+    function SocialThreadPane(props) {
+        var dState = useState({ loading: true, data: null, err: '' }); var d = dState[0], setD = dState[1];
+        var textState = useState(''); var text = textState[0], setText = textState[1];
+        var modeState = useState('reply'); var mode = modeState[0], setMode = modeState[1];
+        var sendState = useState({ busy: false, err: '', note: '' }); var snd = sendState[0], setSnd = sendState[1];
+        var listRef = useRef(null);
+        function load(quiet) {
+            if (!quiet) setD(function (c) { return { loading: true, data: c.data, err: '' }; });
+            socGet('threads/' + props.id).then(function (t) { setD({ loading: false, data: t, err: '' }); if (props.onRead) props.onRead(t); })
+                .catch(function (e) { setD({ loading: false, data: null, err: cleanError(e) }); });
+        }
+        useEffect(function () { setText(''); setMode('reply'); setSnd({ busy: false, err: '', note: '' }); load(false); }, [props.id]);
+        useEffect(function () {
+            var h = setInterval(function () { if (document.visibilityState === 'visible') load(true); }, 20000);
+            return function () { clearInterval(h); };
+        }, [props.id]);
+        var nMsgs = d.data && d.data.messages ? d.data.messages.length : 0;
+        useEffect(function () { var el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [nMsgs, props.id]);
+        if (d.loading && !d.data) return html`<div class="em-msgr-empty-sm">Loading conversation…</div>`;
+        if (d.err && !d.data) return html`<div class="em-msgr-empty-sm em-chat-err">${d.err}</div>`;
+        var t = d.data, c = t.contact || {}, isDm = t.kind === 'dm';
+        var left = isDm ? socLeft(t.window_ends) : '';
+        var canSend = !isDm || !!left;
+        function send() {
+            var body = text.trim();
+            if (!body || snd.busy || !canSend) return;
+            setSnd({ busy: true, err: '', note: '' });
+            socPost('threads/' + t.id + '/send', { text: body, mode: isDm ? 'reply' : mode }).then(function (r) {
+                setText('');
+                setSnd({ busy: false, err: '', note: (!isDm && mode === 'private') ? 'Private reply sent. It now shows as a DM conversation.' : '' });
+                if (r && r.id) setD(function (cur) { var ms = cur.data.messages || []; if (ms.some(function (x) { return x.id === r.id; })) return cur; return { loading: false, err: '', data: Object.assign({}, cur.data, { messages: ms.concat([r]) }) }; });
+                if (props.onChanged) props.onChanged();
+            }).catch(function (e) { setSnd({ busy: false, err: cleanError(e), note: '' }); });
+        }
+        function setStatus(s) {
+            socPost('threads/' + t.id + '/status', { status: s }).then(function () {
+                setD(function (cur) { return { loading: false, err: '', data: Object.assign({}, cur.data, { status: s }) }; });
+                if (props.onChanged) props.onChanged();
+                if (s === 'done' && props.onBack) props.onBack();
+            }).catch(function () {});
+        }
+        return html`
+          <div class="em-soc-thread">
+            <div class="em-soc-thread-head">
+              <button type="button" class="em-gchat-back" aria-label="Back" onClick=${props.onBack}>‹</button>
+              <span class="em-soc-pick-face">${c.avatar ? html`<img class="em-msgr-ava" src=${c.avatar} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${socWho(c).replace('@', '').charAt(0).toUpperCase()}</span>`}<${SocPlatBadge} platform=${t.account.platform} /></span>
+              <span class="em-soc-thread-id">
+                <b>${socWho(c)}</b>
+                <small>${[c.handle && c.name ? '@' + c.handle : '', (isDm ? 'Direct message' : 'Comment') + ' · ' + t.account.name].filter(Boolean).join(' · ')}</small>
+              </span>
+              <span class="em-soc-thread-acts">
+                <button type="button" class="em-soc-btn" onClick=${function () { socPost('threads/' + t.id + '/unread').then(function () { if (props.onChanged) props.onChanged(); if (props.onBack) props.onBack(); }).catch(function () {}); }}>Mark unread</button>
+                <button type="button" class="em-soc-btn is-primary" onClick=${function () { setStatus(t.status === 'done' ? 'open' : 'done'); }}>${t.status === 'done' ? 'Reopen' : 'Done'}</button>
+              </span>
+            </div>
+            <div class="em-soc-facts">
+              ${c.follows_you === true && html`<span class="em-soc-chip is-good">Follows you</span>`}
+              ${c.follows_you === false && html`<span class="em-soc-chip">Doesn't follow you</span>`}
+              ${c.you_follow === true && html`<span class="em-soc-chip">You follow them</span>`}
+              ${typeof c.follower_count === 'number' && html`<span class="em-soc-chip">${c.follower_count.toLocaleString()} followers</span>`}
+              ${c.email && html`<span class="em-soc-chip is-good">${c.email}</span>`}
+              ${isDm && html`<span class=${'em-soc-chip' + (left ? '' : ' is-warn')}>${left ? 'Reply window: ' + left + ' left' : 'Reply window closed'}</span>`}
+            </div>
+            ${t.post && html`
+              <div class="em-soc-post">
+                <span class="em-soc-post-lbl">On your post</span>
+                <span class="em-soc-post-txt">${emDecode(t.post.excerpt || '(post)')}</span>
+                ${t.post.url && html`<a class="em-soc-post-open" href=${t.post.url} target="_blank" rel="noopener noreferrer">View post ↗</a>`}
+              </div>`}
+            <div class="em-soc-msgs" ref=${listRef}>
+              ${(t.messages || []).length === 0 && html`<div class="em-msgr-empty-sm">No messages stored yet.</div>`}
+              ${(t.messages || []).map(function (m) {
+                return html`
+                  <div key=${m.id} class=${'em-soc-msg is-' + m.direction}>
+                    ${!isDm && m.author && html`<span class="em-soc-msg-who">${m.direction === 'in' ? '@' + m.author : m.author}</span>`}
+                    ${m.body && html`<span class="em-soc-msg-body">${m.body}</span>`}
+                    ${(m.attachments || []).map(function (a, i) {
+                      return a.url ? (a.type === 'image' ? html`<a key=${i} href=${a.url} target="_blank" rel="noopener noreferrer"><img class="em-soc-msg-img" src=${a.url} alt="Attachment" loading="lazy" /></a>`
+                        : html`<a key=${i} class="em-soc-msg-file" href=${a.url} target="_blank" rel="noopener noreferrer">Attachment ↗</a>`) : null;
+                    })}
+                    <span class="em-soc-msg-time">${emShortDate(m.at)}${m.sent_by ? ' · ' + m.sent_by : ''}</span>
+                  </div>`;
+              })}
+            </div>
+            <div class="em-soc-compose">
+              ${!isDm && html`
+                <div class="em-msgr-pills em-soc-modes" role="tablist" aria-label="Reply type">
+                  <button type="button" role="tab" aria-selected=${mode === 'reply' ? 'true' : 'false'} class=${'em-msgr-pill' + (mode === 'reply' ? ' is-active' : '')} onClick=${function () { setMode('reply'); }}>Public reply</button>
+                  <button type="button" role="tab" aria-selected=${mode === 'private' ? 'true' : 'false'} class=${'em-msgr-pill' + (mode === 'private' ? ' is-active' : '')} onClick=${function () { setMode('private'); }}>Private DM</button>
+                </div>`}
+              ${!canSend && html`<p class="em-soc-note">Instagram and Facebook only allow replies within 24 hours of their last message. You can answer as soon as they write again.</p>`}
+              ${snd.err && html`<p class="em-soc-note is-err">${snd.err}</p>`}
+              ${snd.note && html`<p class="em-soc-note is-ok">${snd.note}</p>`}
+              <div class="em-soc-compose-row">
+                <textarea rows="2" maxLength="1000" disabled=${!canSend}
+                  placeholder=${!canSend ? 'Reply window closed' : (isDm ? 'Write a reply…' : (mode === 'private' ? 'Send them a private message…' : 'Reply publicly under their comment…'))}
+                  value=${text} onInput=${function (e) { setText(e.target.value); }}
+                  onKeyDown=${function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}></textarea>
+                <button type="button" class="em-soc-send" aria-label="Send" disabled=${!canSend || snd.busy || !text.trim()} onClick=${send}>${emIco('send')}</button>
+              </div>
+            </div>
+          </div>`;
+    }
+
+    // ── Socials → Automations (2026-12-01, phase 2): "comment a word, get a DM" ──
+    function socAutoBlank(defaults, accounts, preferred) {
+        var d = JSON.parse(JSON.stringify(defaults || {}));
+        var on = (accounts || []).filter(function (a) { return a.inbox_on; });
+        // The account picked in the header, else Instagram (comment-to-DM is mostly an Instagram thing), else the first.
+        var first = on.filter(function (a) { return preferred && String(a.id) === String(preferred); })[0]
+            || on.filter(function (a) { return a.platform === 'instagram'; })[0] || on[0];
+        return { id: 0, name: '', status: 'draft', account_id: first ? first.id : 0, keywords: [], scope: 'all', post_ids: [], flow: d, stats: null };
+    }
+    function SocAutoStat(props) {
+        return html`<div class="em-soc-stat"><b>${props.n}</b><span>${props.label}</span></div>`;
+    }
+    function SocAutoPreview(props) {
+        var a = props.a, f = a.flow || {};
+        var kw = (a.keywords && a.keywords[0]) || 'GUIDE';
+        var link = (f.deliver && f.deliver.link) || 'https://…';
+        function fill(t) { return String(t || '').replace(/\{name\}/g, 'Maya').replace(/\{link\}/g, link); }
+        var rows = [];
+        rows.push(['them', 'Comment', kw.toUpperCase()]);
+        if (f.public_replies && f.public_replies[0]) rows.push(['you', 'Public reply', fill(f.public_replies[0])]);
+        rows.push(['you', 'DM', fill(f.opening)]);
+        rows.push(['them', 'DM', 'YES']);
+        if (f.follow && f.follow.on) { rows.push(['you', 'DM · if not following', fill(f.follow.ask)]); rows.push(['them', 'DM', 'DONE']); }
+        if (f.email && f.email.on) {
+            rows.push(['you', 'DM', fill(f.email.ask) + '\n\n' + fill(f.email.consent)]);
+            rows.push(['them', 'DM', 'maya@example.com']);
+            if (f.email.thanks) rows.push(['you', 'DM', fill(f.email.thanks)]);
+        }
+        rows.push(['you', 'DM', fill(f.deliver && f.deliver.text)]);
+        return html`
+          <div class="em-soc-prev" aria-label="Preview of the conversation">
+            <div class="em-soc-prev-head">Preview</div>
+            ${rows.map(function (r, i) {
+              return html`<div key=${i} class=${'em-soc-prev-row is-' + r[0]}><span class="em-soc-prev-lbl">${r[1]}</span><span class="em-soc-prev-bub">${r[2]}</span></div>`;
+            })}
+          </div>`;
+    }
+    function SocAutoEditor(props) {
+        var aState = useState(props.item); var a = aState[0], setA = aState[1];
+        var kwState = useState((props.item.keywords || []).join(', ')); var kw = kwState[0], setKw = kwState[1];
+        var prState = useState(((props.item.flow && props.item.flow.public_replies) || []).join('\n')); var pr = prState[0], setPr = prState[1];
+        var busyState = useState(''); var busy = busyState[0], setBusy = busyState[1];
+        var msgState = useState(null); var msg = msgState[0], setMsg = msgState[1];
+        var postsState = useState({ loading: false, items: null, err: '' }); var posts = postsState[0], setPosts = postsState[1];
+        var accs = (props.accounts || []).filter(function (x) { return x.inbox_on; });
+        var acc = accs.filter(function (x) { return x.id === a.account_id; })[0];
+        var isIg = acc && acc.platform === 'instagram';
+        function setF(path, v) {
+            setMsg(null);
+            setA(function (cur) {
+                var n = JSON.parse(JSON.stringify(cur)); var o = n.flow; var ks = path.split('.');
+                for (var i = 0; i < ks.length - 1; i++) { o[ks[i]] = o[ks[i]] || {}; o = o[ks[i]]; }
+                o[ks[ks.length - 1]] = v; return n;
+            });
+        }
+        function set(k, v) { setMsg(null); setA(function (cur) { var n = Object.assign({}, cur); n[k] = v; return n; }); }
+        function loadPosts() {
+            if (!a.account_id) return;
+            setPosts({ loading: true, items: null, err: '' });
+            socGet('accounts/' + a.account_id + '/posts').then(function (d) { setPosts({ loading: false, items: (d && d.items) || [], err: '' }); })
+                .catch(function (e) { setPosts({ loading: false, items: [], err: cleanError(e) }); });
+        }
+        useEffect(function () { if (a.scope === 'posts') loadPosts(); }, [a.scope, a.account_id]);
+        function payload() {
+            var p = JSON.parse(JSON.stringify(a));
+            p.keywords = kw; p.flow.public_replies = pr.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+            return p;
+        }
+        var live = Object.assign({}, a, { keywords: kw.split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+            flow: Object.assign({}, a.flow, { public_replies: pr.split('\n').map(function (s) { return s.trim(); }).filter(Boolean) }) });
+        function save(then) {
+            setBusy('save'); setMsg(null);
+            return socPost('automations' + (a.id ? '/' + a.id : ''), payload()).then(function (r) {
+                setA(function (cur) { return Object.assign({}, cur, { id: r.id, status: r.status, stats: r.stats }); });
+                setBusy(''); if (!then) setMsg({ ok: true, text: 'Saved.' }); props.onSaved(r); return r;
+            }).catch(function (e) { setBusy(''); setMsg({ ok: false, text: cleanError(e) }); throw e; });
+        }
+        function toggle() {
+            var on = a.status !== 'active';
+            var go = on ? window.gendConfirm('When someone comments ' + (live.keywords.join(', ') || 'a trigger word') + (a.scope === 'posts' ? ' on the chosen posts' : ' on any post') + ', this will reply publicly and send them DMs automatically from ' + (acc ? acc.name : 'this account') + '. Turn it on?', { title: 'Turn on automation', ok: 'Turn on' }) : Promise.resolve(true);
+            go.then(function (yes) {
+                if (!yes) return;
+                save(true).then(function (r) {
+                    setBusy('status');
+                    return socPost('automations/' + r.id + '/status', { status: on ? 'active' : 'paused' }).then(function (r2) {
+                        setA(function (cur) { return Object.assign({}, cur, { status: r2.status }); });
+                        setBusy(''); setMsg({ ok: true, text: on ? 'Automation is on.' : 'Automation paused.' }); props.onSaved(r2);
+                    });
+                }).catch(function (e) { setBusy(''); if (e) setMsg({ ok: false, text: cleanError(e) }); });
+            });
+        }
+        function del() {
+            window.gendConfirm('Delete this automation and its history?', { danger: true, ok: 'Delete' }).then(function (yes) {
+                if (!yes) return;
+                apiFetch({ url: SOC_ROOT + 'automations/' + a.id, method: 'DELETE' }).then(function () { props.onDeleted(a.id); }).catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+            });
+        }
+        var f = a.flow || {}, s = a.stats;
+        var picked = {}; (a.post_ids || []).forEach(function (id) { picked[id] = 1; });
+        return html`
+          <div class="em-soc-auto-ed">
+            <div class="em-soc-auto-head">
+              <button type="button" class="em-gchat-back" aria-label="Back" onClick=${props.onBack}>‹</button>
+              <input class="em-soc-auto-name" type="text" placeholder="Automation name (e.g. Free checklist)" value=${a.name} onInput=${function (e) { set('name', e.target.value); }} />
+              <span class=${'em-soc-chip' + (a.status === 'active' ? ' is-good' : '')}>${a.status === 'active' ? 'On' : (a.status === 'paused' ? 'Paused' : 'Draft')}</span>
+            </div>
+            ${s && html`<div class="em-soc-stats">
+              <${SocAutoStat} n=${s.matched} label="Comments matched" /><${SocAutoStat} n=${s.dms} label="DMs sent" /><${SocAutoStat} n=${s.replied} label="Replied" />
+              ${f.follow && f.follow.on && html`<${SocAutoStat} n=${s.follow} label="Following" />`}
+              ${f.email && f.email.on && html`<${SocAutoStat} n=${s.emails} label="Emails" />`}
+              <${SocAutoStat} n=${s.delivered} label="Link sent" />
+            </div>`}
+            <div class="em-soc-auto-body">
+              <div class="em-soc-auto-form">
+                <section class="em-soc-sec">
+                  <h4>1. Account</h4>
+                  <div class="em-soc-choices">
+                    ${accs.map(function (x) {
+                      return html`<button type="button" key=${x.id} class=${'em-soc-choice' + (a.account_id === x.id ? ' is-on' : '')} onClick=${function () { set('account_id', x.id); set('post_ids', []); }}>
+                        <span class="em-soc-pick-face">${x.picture ? html`<img class="em-msgr-ava" src=${x.picture} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${String(x.name).charAt(0)}</span>`}<${SocPlatBadge} platform=${x.platform} /></span>
+                        <span class="em-soc-choice-id"><span>${x.name}</span><small>${x.platform === 'facebook' ? 'Facebook Page' : socPlat(x.platform)}</small></span></button>`;
+                    })}
+                  </div>
+                </section>
+                <section class="em-soc-sec">
+                  <h4>2. Trigger words</h4>
+                  <p class="em-soc-hint">When a comment contains one of these words. Separate with commas. Capitals, accents and punctuation don't matter.</p>
+                  <input type="text" class="em-soc-in" placeholder="guide, checklist" value=${kw} onInput=${function (e) { setMsg(null); setKw(e.target.value); }} />
+                </section>
+                <section class="em-soc-sec">
+                  <h4>3. Which posts</h4>
+                  <div class="em-msgr-pills">
+                    <button type="button" class=${'em-msgr-pill' + (a.scope !== 'posts' ? ' is-active' : '')} onClick=${function () { set('scope', 'all'); }}>All posts</button>
+                    <button type="button" class=${'em-msgr-pill' + (a.scope === 'posts' ? ' is-active' : '')} onClick=${function () { set('scope', 'posts'); }}>Specific posts</button>
+                  </div>
+                  ${a.scope === 'posts' && html`<div class="em-soc-posts">
+                    ${posts.loading && html`<div class="em-msgr-empty-sm">Loading posts…</div>`}
+                    ${posts.err && html`<div class="em-msgr-empty-sm em-chat-err">${posts.err}</div>`}
+                    ${posts.items && posts.items.length === 0 && !posts.err && html`<div class="em-msgr-empty-sm">No posts found on this account.</div>`}
+                    ${(posts.items || []).map(function (p) {
+                      var on = !!picked[p.id];
+                      return html`<button type="button" key=${p.id} class=${'em-soc-post-pick' + (on ? ' is-on' : '')} aria-pressed=${on ? 'true' : 'false'}
+                        onClick=${function () { set('post_ids', on ? a.post_ids.filter(function (x) { return x !== p.id; }) : (a.post_ids || []).concat([p.id])); }}>
+                        ${p.image ? html`<img src=${p.image} alt="" loading="lazy" />` : html`<span class="em-soc-post-noimg">Text post</span>`}
+                        <span class="em-soc-post-cap">${p.caption || '(no caption)'}</span>
+                        ${on && html`<span class="em-soc-post-tick">✓</span>`}
+                      </button>`;
+                    })}
+                  </div>`}
+                </section>
+                <section class="em-soc-sec">
+                  <h4>4. Public reply under the comment</h4>
+                  <p class="em-soc-hint">One per line. A different one is picked each time so replies don't look copied.</p>
+                  <textarea class="em-soc-in" rows="3" value=${pr} onInput=${function (e) { setMsg(null); setPr(e.target.value); }}></textarea>
+                </section>
+                <section class="em-soc-sec">
+                  <h4>5. First DM</h4>
+                  <p class="em-soc-hint">Sent privately to the commenter. Ask them to reply, since Instagram only lets you keep messaging once they answer. ${'{name}'} = their first name.</p>
+                  <textarea class="em-soc-in" rows="3" value=${f.opening} onInput=${function (e) { setF('opening', e.target.value); }}></textarea>
+                </section>
+                ${isIg && html`<section class="em-soc-sec">
+                  <label class="em-soc-switch"><input type="checkbox" checked=${!!(f.follow && f.follow.on)} onChange=${function (e) { setF('follow.on', e.target.checked); }} /><span></span><b>Only send to followers</b></label>
+                  <p class="em-soc-hint">If they don't follow you yet, ask them to follow and reply DONE. We check again when they reply.</p>
+                  ${f.follow && f.follow.on && html`<textarea class="em-soc-in" rows="2" value=${f.follow.ask} onInput=${function (e) { setF('follow.ask', e.target.value); }}></textarea>`}
+                </section>`}
+                <section class="em-soc-sec">
+                  <label class="em-soc-switch"><input type="checkbox" checked=${!!(f.email && f.email.on)} onChange=${function (e) { setF('email.on', e.target.checked); }} /><span></span><b>Ask for their email</b></label>
+                  <p class="em-soc-hint">Valid addresses join the list you pick, which starts that list's email sequence. The consent sentence is saved with each address.</p>
+                  ${f.email && f.email.on && html`
+                    <label class="em-soc-lbl">Email list</label>
+                    <select class="em-soc-in" value=${String(f.email.list_id || '')} onChange=${function (e) { setF('email.list_id', Number(e.target.value) || 0); }}>
+                      <option value="">Choose a list…</option>
+                      ${(props.lists || []).map(function (l) { return html`<option key=${l.id} value=${String(l.id)}>${l.name}${typeof l.count === 'number' ? ' (' + l.count + ')' : ''}</option>`; })}
+                    </select>
+                    <label class="em-soc-lbl">Question</label>
+                    <textarea class="em-soc-in" rows="2" value=${f.email.ask} onInput=${function (e) { setF('email.ask', e.target.value); }}></textarea>
+                    <label class="em-soc-lbl">Consent sentence (sent with the question)</label>
+                    <textarea class="em-soc-in" rows="2" value=${f.email.consent} onInput=${function (e) { setF('email.consent', e.target.value); }}></textarea>
+                    <label class="em-soc-lbl">If it isn't an email</label>
+                    <input type="text" class="em-soc-in" value=${f.email.invalid} onInput=${function (e) { setF('email.invalid', e.target.value); }} />
+                    <label class="em-soc-lbl">Thank-you</label>
+                    <input type="text" class="em-soc-in" value=${f.email.thanks} onInput=${function (e) { setF('email.thanks', e.target.value); }} />`}
+                </section>
+                <section class="em-soc-sec">
+                  <h4>${(isIg ? 7 : 6) + '. What you send them'}</h4>
+                  <p class="em-soc-hint">${'{link}'} is replaced by the link below. Links to gend.me get tracking and your referral code added.</p>
+                  <textarea class="em-soc-in" rows="2" value=${f.deliver && f.deliver.text} onInput=${function (e) { setF('deliver.text', e.target.value); }}></textarea>
+                  <input type="url" class="em-soc-in" placeholder="https://gend.me/…" value=${(f.deliver && f.deliver.link) || ''} onInput=${function (e) { setF('deliver.link', e.target.value); }} />
+                </section>
+              </div>
+              <${SocAutoPreview} a=${live} />
+            </div>
+            <div class="em-soc-auto-foot">
+              ${msg && html`<span class=${'em-soc-note ' + (msg.ok ? 'is-ok' : 'is-err')}>${msg.text}</span>`}
+              ${a.id ? html`<button type="button" class="em-soc-btn em-soc-btn--ghost" onClick=${del}>Delete</button>` : null}
+              <button type="button" class="em-soc-btn" disabled=${!!busy} onClick=${function () { save(false).catch(function () {}); }}>${busy === 'save' ? 'Saving…' : 'Save'}</button>
+              <button type="button" class="em-soc-btn is-primary" disabled=${!!busy} onClick=${toggle}>${a.status === 'active' ? 'Pause' : 'Save and turn on'}</button>
+            </div>
+          </div>`;
+    }
+    function SocAutomationsView(props) {
+        var dState = useState({ loading: true, items: [], defaults: null, lists: [], err: '' }); var d = dState[0], setD = dState[1];
+        var editState = useState(null); var edit = editState[0], setEditRaw = editState[1];
+        var ekState = useState(0); var editKey = ekState[0], setEditKey = ekState[1];
+        function openEdit(x) { setEditKey(Date.now()); setEditRaw(x); }
+        function setEdit(x) { setEditRaw(x); }
+        function load() {
+            socGet('automations').then(function (r) { setD({ loading: false, items: r.items || [], defaults: r.defaults, lists: r.lists || [], err: '' }); })
+                .catch(function (e) { setD({ loading: false, items: [], defaults: null, lists: [], err: cleanError(e) }); });
+        }
+        useEffect(function () { load(); }, []);
+        var acct = props.account;
+        var shown = d.items.filter(function (x) { return !acct || String(x.account_id) === String(acct); });
+        return html`
+          <div class=${'em-msgr em-msgr--socials' + (edit ? ' has-active' : '')}>
+            <aside class="em-msgr-side">
+              ${props.switcher}
+              <div class="em-msgr-scroll">
+                <div class="em-msgr-side-head"><button type="button" class="em-soc-btn is-primary em-soc-new" disabled=${!d.defaults}
+                  onClick=${function () { openEdit(socAutoBlank(d.defaults, props.accounts, props.account)); }}>＋ New automation</button></div>
+                <div class="em-msgr-list">
+                  ${d.loading && html`<div class="em-msgr-empty-sm">Loading automations…</div>`}
+                  ${d.err && html`<div class="em-msgr-empty-sm em-chat-err">${d.err}</div>`}
+                  ${!d.loading && !d.err && shown.length === 0 && html`<div class="em-msgr-empty-sm">No automations yet. Create one to DM everyone who comments a word like GUIDE.</div>`}
+                  ${shown.map(function (x) {
+                    var on = edit && edit.id === x.id;
+                    return html`
+                      <button type="button" key=${x.id} class=${'em-soc-auto-card' + (on ? ' is-active' : '')} onClick=${function () { openEdit(x); }}>
+                        <span class="em-soc-auto-card-top">
+                          ${x.account && html`<${SocPlatBadge} platform=${x.account.platform} />`}
+                          <b>${x.name}</b>
+                          <span class=${'em-soc-chip' + (x.status === 'active' ? ' is-good' : '')}>${x.status === 'active' ? 'On' : (x.status === 'paused' ? 'Paused' : 'Draft')}</span>
+                        </span>
+                        <span class="em-soc-auto-kw">${x.keywords.map(function (k) { return html`<span key=${k} class="em-soc-kind">${k}</span>`; })}</span>
+                        <span class="em-soc-auto-sum">${x.account ? (x.account.name + ' · ' + (x.account.platform === 'facebook' ? 'Facebook Page' : socPlat(x.account.platform)) + ' · ') : ''}${x.stats.matched} matched · ${x.stats.dms} DMs · ${x.stats.emails} emails · ${x.stats.delivered} links sent</span>
+                      </button>`;
+                  })}
+                </div>
+              </div>
+            </aside>
+            <section class="em-msgr-main">
+              ${edit ? html`<${SocAutoEditor} key=${'auto-' + editKey} item=${edit} accounts=${props.accounts} lists=${d.lists}
+                  onBack=${function () { setEdit(null); }}
+                  onSaved=${function (r) { load(); if (r && r.id) setEdit(r); }}
+                  onDeleted=${function () { setEdit(null); load(); }} />`
+                : html`<div class="em-msgr-empty">
+                  <div class="em-msgr-empty-orb">${emIco('socials')}</div>
+                  <h3>Comment-to-DM automations</h3>
+                  <p>Someone comments a word like GUIDE, you reply under their comment and send them a DM. You can check they follow you, ask for their email, then send the link.</p>
+                </div>`}
+            </section>
+          </div>`;
+    }
+
+    // ── Socials → Audiences (2026-12-01, phase 3): lists of people per account + broadcasts ──
+    function socAudBlank(accounts, preferred) {
+        var on = (accounts || []).filter(function (a) { return a.inbox_on; });
+        var first = on.filter(function (a) { return preferred && String(a.id) === String(preferred); })[0]
+            || on.filter(function (a) { return a.platform === 'instagram'; })[0] || on[0];
+        return { id: 0, name: '', auto: true, account_id: first ? first.id : 0, count: 0, reachable: 0,
+            rules: { activity: 'any', post_ids: [], automation_ids: [], keyword: '', has_email: false, follows: false, tag: '', since_days: 0 } };
+    }
+    function socLocalInput(d) {
+        var p = function (n) { return (n < 10 ? '0' : '') + n; };
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    function socDownloadCsv(name, rows) {
+        var csv = rows.map(function (r) { return r.map(function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = (name || 'audience').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.csv';
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+    var SOC_ACT_LABEL = { dm: 'DM', email_list: 'Email list', tag: 'Tag' };
+
+    function SocListEditor(props) {
+        var lState = useState(props.item); var l = lState[0], setL = lState[1];
+        var busyState = useState(''); var busy = busyState[0], setBusy = busyState[1];
+        var msgState = useState(null); var msg = msgState[0], setMsg = msgState[1];
+        var memState = useState({ loading: !!props.item.id, items: [], actions: [] }); var mem = memState[0], setMem = memState[1];
+        var qState = useState(''); var q = qState[0], setQ = qState[1];
+        var addState = useState({ open: false, q: '', items: [] }); var add = addState[0], setAdd = addState[1];
+        var tabState = useState('dm'); var tab = tabState[0], setTab = tabState[1];
+        var dmState = useState({ text: 'Hi {name}! ', link: '', when: '' }); var dm = dmState[0], setDm = dmState[1];
+        var elState = useState(''); var el = elState[0], setEl = elState[1];
+        var tagState = useState(''); var tag = tagState[0], setTag = tagState[1];
+        var postsState = useState(null); var posts = postsState[0], setPosts = postsState[1];
+        var accs = (props.accounts || []).filter(function (x) { return x.inbox_on; });
+        var r = l.rules || {};
+        function set(k, v) { setMsg(null); setL(function (c) { var n = Object.assign({}, c); n[k] = v; return n; }); }
+        function setR(k, v) { setMsg(null); setL(function (c) { var n = Object.assign({}, c); n.rules = Object.assign({}, c.rules); n.rules[k] = v; return n; }); }
+        function loadMembers(id, search) {
+            id = id || l.id; if (!id) return;
+            socGet('audiences/' + id + '/members' + (search ? '?search=' + encodeURIComponent(search) : '')).then(function (d) {
+                setMem({ loading: false, items: d.items || [], actions: d.actions || [] });
+                if (d.list) setL(function (c) { return Object.assign({}, c, { count: d.list.count, reachable: d.list.reachable }); });
+            }).catch(function (e) { setMem({ loading: false, items: [], actions: [] }); setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        useEffect(function () { if (l.id) loadMembers(l.id, ''); }, []);
+        useEffect(function () { if (!l.id) return; var h = setTimeout(function () { loadMembers(l.id, q.trim()); }, 300); return function () { clearTimeout(h); }; }, [q]);
+        useEffect(function () {
+            if (!(r.post_ids && r.post_ids.length) && r.activity !== 'commented') return;
+            if (posts && posts.account === l.account_id) return;
+            socGet('accounts/' + l.account_id + '/posts').then(function (d) { setPosts({ account: l.account_id, items: d.items || [] }); }).catch(function () { setPosts({ account: l.account_id, items: [] }); });
+        }, [r.activity, l.account_id]);
+        useEffect(function () {
+            if (!add.open) return;
+            var h = setTimeout(function () {
+                socGet('people?account=' + l.account_id + '&search=' + encodeURIComponent(add.q)).then(function (d) { setAdd(function (c) { return Object.assign({}, c, { items: d.items || [] }); }); }).catch(function () {});
+            }, 250);
+            return function () { clearTimeout(h); };
+        }, [add.open, add.q]);
+        function save() {
+            setBusy('save'); setMsg(null);
+            socPost('audiences' + (l.id ? '/' + l.id : ''), l).then(function (res) {
+                setBusy(''); setL(res); setMsg({ ok: true, text: 'Saved. ' + res.count + (res.count === 1 ? ' person is' : ' people are') + ' in this list.' });
+                props.onSaved(res); loadMembers(res.id, q.trim());
+            }).catch(function (e) { setBusy(''); setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        function del() {
+            window.gendConfirm('Delete the list "' + l.name + '"? Scheduled actions on it are cancelled. The people themselves stay in your inbox.', { danger: true, ok: 'Delete' }).then(function (yes) {
+                if (!yes) return;
+                apiFetch({ url: SOC_ROOT + 'audiences/' + l.id, method: 'DELETE' }).then(function () { props.onDeleted(l.id); }).catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+            });
+        }
+        function editMembers(addIds, removeIds) {
+            socPost('audiences/' + l.id + '/members', { add: addIds, remove: removeIds }).then(function (res) { setL(function (c) { return Object.assign({}, c, { count: res.count, reachable: res.reachable }); }); loadMembers(l.id, q.trim()); props.onSaved(res); })
+                .catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        function runAction(body, confirmText) {
+            var go = confirmText ? window.gendConfirm(confirmText, { title: 'Please confirm', ok: body.run_at ? 'Schedule' : 'Send' }) : Promise.resolve(true);
+            go.then(function (yes) {
+                if (!yes) return;
+                setBusy('act'); setMsg(null);
+                socPost('audiences/' + l.id + '/actions', body).then(function (a) {
+                    setBusy('');
+                    setMsg({ ok: true, text: a.status === 'scheduled' ? 'Scheduled for ' + new Date(a.run_at).toLocaleString() + '.'
+                        : 'Done: ' + a.done + ' of ' + a.total + (a.skipped ? ', ' + a.skipped + ' skipped' : '') + (a.failed ? ', ' + a.failed + ' failed' : '') + (a.status === 'running' ? '. The rest go out over the next few minutes.' : '.') });
+                    loadMembers(l.id, q.trim()); props.onSaved();
+                }).catch(function (e) { setBusy(''); setMsg({ ok: false, text: cleanError(e) }); });
+            });
+        }
+        function sendDm() {
+            var when = dm.when ? new Date(dm.when) : null;
+            if (when && isNaN(when.getTime())) { setMsg({ ok: false, text: 'Pick a valid date and time.' }); return; }
+            var body = { kind: 'dm', text: dm.text, link: dm.link, run_at: when ? when.toISOString() : '' };
+            runAction(body, (when ? 'Schedule this DM for ' + when.toLocaleString() + '? ' : 'Send this DM now? ')
+                + 'It goes to people in "' + l.name + '" whose 24-hour reply window is open at that moment'
+                + (when ? '.' : ' (' + (l.reachable || 0) + ' right now).') + ' Everyone else is skipped.');
+        }
+        function exportCsv() {
+            socGet('audiences/' + l.id + '/export').then(function (d) { socDownloadCsv(l.name, d.rows || []); }).catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        var picked = {}; (r.post_ids || []).forEach(function (id) { picked[id] = 1; });
+        var autos = (props.automations || []).filter(function (a) { return a.account_id === l.account_id; });
+        var autoOn = {}; (r.automation_ids || []).forEach(function (id) { autoOn[id] = 1; });
+        return html`
+          <div class="em-soc-auto-ed em-soc-aud">
+            <div class="em-soc-auto-head">
+              <button type="button" class="em-gchat-back" aria-label="Back" onClick=${props.onBack}>‹</button>
+              <input class="em-soc-auto-name" type="text" placeholder="List name (e.g. Asked about pricing)" value=${l.name} onInput=${function (e) { set('name', e.target.value); }} />
+              ${l.id ? html`<span class="em-soc-chip is-good">${l.count} people</span>` : null}
+            </div>
+            <div class="em-soc-auto-body em-soc-aud-body">
+              <div class="em-soc-auto-form">
+                <section class="em-soc-sec">
+                  <h4>Account</h4>
+                  <div class="em-soc-choices">
+                    ${accs.map(function (x) {
+                      return html`<button type="button" key=${x.id} class=${'em-soc-choice' + (l.account_id === x.id ? ' is-on' : '')} onClick=${function () { set('account_id', x.id); setR('post_ids', []); setR('automation_ids', []); }}>
+                        <span class="em-soc-pick-face">${x.picture ? html`<img class="em-msgr-ava" src=${x.picture} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${String(x.name).charAt(0)}</span>`}<${SocPlatBadge} platform=${x.platform} /></span>
+                        <span class="em-soc-choice-id"><span>${x.name}</span><small>${x.platform === 'facebook' ? 'Facebook Page' : socPlat(x.platform)}</small></span></button>`;
+                    })}
+                  </div>
+                </section>
+                <section class="em-soc-sec">
+                  <h4>Who's in</h4>
+                  <p class="em-soc-hint">People who match all of these. Leave everything open to include everyone who has messaged or commented.</p>
+                  <div class="em-msgr-pills">
+                    ${[['any', 'Anyone'], ['commented', 'Commented'], ['messaged', 'Sent a DM']].map(function (v) {
+                      return html`<button type="button" key=${v[0]} class=${'em-msgr-pill' + (r.activity === v[0] ? ' is-active' : '')} onClick=${function () { setR('activity', v[0]); }}>${v[1]}</button>`;
+                    })}
+                  </div>
+                  ${r.activity === 'commented' && html`
+                    <label class="em-soc-lbl">On these posts (none picked = any post)</label>
+                    <div class="em-soc-posts">
+                      ${!posts && html`<div class="em-msgr-empty-sm">Loading posts…</div>`}
+                      ${posts && posts.items.map(function (p) {
+                        var on = !!picked[p.id];
+                        return html`<button type="button" key=${p.id} class=${'em-soc-post-pick' + (on ? ' is-on' : '')} aria-pressed=${on ? 'true' : 'false'}
+                          onClick=${function () { setR('post_ids', on ? r.post_ids.filter(function (x) { return x !== p.id; }) : (r.post_ids || []).concat([p.id])); }}>
+                          ${p.image ? html`<img src=${p.image} alt="" loading="lazy" />` : html`<span class="em-soc-post-noimg">Text post</span>`}
+                          <span class="em-soc-post-cap">${p.caption || '(no caption)'}</span>${on && html`<span class="em-soc-post-tick">✓</span>`}</button>`;
+                      })}
+                    </div>`}
+                  ${autos.length > 0 && html`
+                    <label class="em-soc-lbl">Went through these automations</label>
+                    <div class="em-soc-choices">${autos.map(function (a) {
+                      var on = !!autoOn[a.id];
+                      return html`<button type="button" key=${a.id} class=${'em-msgr-pill' + (on ? ' is-active' : '')} onClick=${function () { setR('automation_ids', on ? r.automation_ids.filter(function (x) { return x !== a.id; }) : (r.automation_ids || []).concat([a.id])); }}>${a.name}</button>`;
+                    })}</div>`}
+                  <div class="em-soc-aud-grid">
+                    <label><span class="em-soc-lbl">Wrote this word</span><input type="text" class="em-soc-in" placeholder="e.g. price" value=${r.keyword} onInput=${function (e) { setR('keyword', e.target.value); }} /></label>
+                    <label><span class="em-soc-lbl">Has this tag</span><input type="text" class="em-soc-in" placeholder="e.g. hot lead" value=${r.tag} onInput=${function (e) { setR('tag', e.target.value); }} /></label>
+                    <label><span class="em-soc-lbl">Active</span>
+                      <select class="em-soc-in" value=${String(r.since_days || 0)} onChange=${function (e) { setR('since_days', Number(e.target.value)); }}>
+                        <option value="0">Any time</option><option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
+                      </select></label>
+                  </div>
+                  <label class="em-soc-switch"><input type="checkbox" checked=${!!r.has_email} onChange=${function (e) { setR('has_email', e.target.checked); }} /><span></span><b>Gave their email</b></label>
+                  <label class="em-soc-switch"><input type="checkbox" checked=${!!r.follows} onChange=${function (e) { setR('follows', e.target.checked); }} /><span></span><b>Follows you</b></label>
+                  <label class="em-soc-switch"><input type="checkbox" checked=${!!l.auto} onChange=${function (e) { set('auto', e.target.checked); }} /><span></span><b>Keep adding people who match</b></label>
+                </section>
+
+                ${l.id ? html`
+                <section class="em-soc-sec">
+                  <h4>Do something with this list</h4>
+                  <div class="em-msgr-pills">
+                    ${[['dm', 'Send a DM'], ['email', 'Add to email list'], ['tag', 'Tag them'], ['export', 'Export']].map(function (v) {
+                      return html`<button type="button" key=${v[0]} class=${'em-msgr-pill' + (tab === v[0] ? ' is-active' : '')} onClick=${function () { setTab(v[0]); }}>${v[1]}</button>`;
+                    })}
+                  </div>
+                  ${tab === 'dm' && html`
+                    <p class="em-soc-hint"><b>${l.reachable || 0} of ${l.count}</b> can get a DM right now. Instagram and Facebook only allow messages within 24 hours of someone's last message, so people outside that window are skipped. ${'{name}'} = first name, ${'{link}'} = the link below.</p>
+                    <textarea class="em-soc-in" rows="3" maxLength="1000" value=${dm.text} onInput=${function (e) { var v = e.target.value; setDm(function (c) { return Object.assign({}, c, { text: v }); }); }}></textarea>
+                    <input type="url" class="em-soc-in" placeholder="Link (optional) — gend.me links get tracking + your referral code" value=${dm.link} onInput=${function (e) { var v = e.target.value; setDm(function (c) { return Object.assign({}, c, { link: v }); }); }} />
+                    <div class="em-soc-aud-row">
+                      <label><span class="em-soc-lbl">When</span><input type="datetime-local" class="em-soc-in" min=${socLocalInput(new Date())} value=${dm.when} onInput=${function (e) { var v = e.target.value; setDm(function (c) { return Object.assign({}, c, { when: v }); }); }} /></label>
+                      <button type="button" class="em-soc-btn is-primary" disabled=${!!busy || !dm.text.trim()} onClick=${sendDm}>${dm.when ? 'Schedule' : 'Send now'}</button>
+                    </div>`}
+                  ${tab === 'email' && html`
+                    <p class="em-soc-hint">Adds people who gave their email with consent to a Talk Flows list, which starts that list's emails. Others are skipped.</p>
+                    <div class="em-soc-aud-row">
+                      <select class="em-soc-in" value=${el} onChange=${function (e) { setEl(e.target.value); }}>
+                        <option value="">Choose a list…</option>
+                        ${(props.emailLists || []).map(function (x) { return html`<option key=${x.id} value=${String(x.id)}>${x.name}</option>`; })}
+                      </select>
+                      <button type="button" class="em-soc-btn is-primary" disabled=${!!busy || !el} onClick=${function () { runAction({ kind: 'email_list', email_list_id: Number(el) }, 'Add the people in "' + l.name + '" who gave their email to this email list?'); }}>Add</button>
+                    </div>`}
+                  ${tab === 'tag' && html`
+                    <div class="em-soc-aud-row">
+                      <input type="text" class="em-soc-in" placeholder="e.g. hot lead" value=${tag} onInput=${function (e) { setTag(e.target.value); }} />
+                      <button type="button" class="em-soc-btn is-primary" disabled=${!!busy || !tag.trim()} onClick=${function () { runAction({ kind: 'tag', tag: tag }); }}>Tag ${l.count}</button>
+                    </div>`}
+                  ${tab === 'export' && html`
+                    <p class="em-soc-hint">A spreadsheet of names, usernames, emails (only those given with consent), tags and last activity.</p>
+                    <div class="em-soc-aud-row"><button type="button" class="em-soc-btn is-primary" onClick=${exportCsv}>Download CSV</button></div>`}
+                </section>
+                ${mem.actions.length > 0 && html`
+                <section class="em-soc-sec">
+                  <h4>History</h4>
+                  <div class="em-soc-aud-hist">
+                    ${mem.actions.map(function (a) {
+                      return html`<div key=${a.id} class="em-soc-aud-hrow">
+                        <span class="em-soc-kind">${SOC_ACT_LABEL[a.kind] || a.kind}</span>
+                        <span class="em-soc-aud-htxt">${a.kind === 'dm' ? (a.payload.text || '') : (a.kind === 'tag' ? '“' + a.payload.tag + '”' : 'Email list')}</span>
+                        <span class="em-soc-aud-hmeta">${a.status === 'scheduled' ? 'Scheduled ' + new Date(a.run_at).toLocaleString() : (a.status === 'cancelled' ? 'Cancelled' : a.done + ' sent · ' + a.skipped + ' skipped' + (a.failed ? ' · ' + a.failed + ' failed' : '') + (a.status === 'running' ? ' · sending…' : ''))}</span>
+                        ${a.status === 'scheduled' && html`<button type="button" class="em-soc-btn em-soc-btn--ghost" onClick=${function () { socPost('audience-actions/' + a.id + '/cancel').then(function () { loadMembers(l.id, q.trim()); }); }}>Cancel</button>`}
+                      </div>`;
+                    })}
+                  </div>
+                </section>`}` : null}
+              </div>
+
+              <div class="em-soc-aud-people">
+                ${l.id ? html`
+                  <div class="em-soc-aud-phead">
+                    <div class="em-msgr-search"><span class="em-msgr-search-ico">${emIco('search')}</span>
+                      <input type="search" placeholder="Search this list…" value=${q} onInput=${function (e) { setQ(e.target.value); }} /></div>
+                    <button type="button" class="em-soc-btn" onClick=${function () { setAdd({ open: !add.open, q: '', items: [] }); }}>${add.open ? 'Done' : '＋ Add people'}</button>
+                  </div>
+                  ${add.open && html`<div class="em-soc-aud-add">
+                    <input type="search" class="em-soc-in" placeholder="Search people on this account…" value=${add.q} onInput=${function (e) { var v = e.target.value; setAdd(function (c) { return Object.assign({}, c, { q: v }); }); }} />
+                    ${add.items.map(function (p) {
+                      return html`<button type="button" key=${p.id} class="em-soc-aud-person" onClick=${function () { editMembers([p.id], []); }}>
+                        ${p.avatar ? html`<img class="em-msgr-ava" src=${p.avatar} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${socWho(p).replace('@', '').charAt(0).toUpperCase()}</span>`}
+                        <span>${socWho(p)}</span><span class="em-soc-aud-plus">＋</span></button>`;
+                    })}
+                  </div>`}
+                  ${mem.loading && html`<div class="em-msgr-empty-sm">Loading people…</div>`}
+                  ${!mem.loading && mem.items.length === 0 && html`<div class="em-msgr-empty-sm">${q ? 'Nobody matches.' : 'Nobody in this list yet. Adjust "Who\'s in" or add people by hand.'}</div>`}
+                  ${mem.items.map(function (p) {
+                    var left = socLeft(p.window_ends);
+                    return html`<div key=${p.id} class="em-soc-aud-member">
+                      ${p.avatar ? html`<img class="em-msgr-ava" src=${p.avatar} alt="" loading="lazy" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${socWho(p).replace('@', '').charAt(0).toUpperCase()}</span>`}
+                      <span class="em-soc-aud-mid">
+                        <b>${socWho(p)}${p.follows_you ? html`<span class="em-soc-follow" title="Follows you"></span>` : null}</b>
+                        <small>${[p.email, p.tags.join(', '), p.source === 'manual' ? 'added by hand' : ''].filter(Boolean).join(' · ') || 'Active ' + emShortDate(p.last_seen)}</small>
+                      </span>
+                      <span class=${'em-soc-chip' + (left ? ' is-good' : '')}>${left ? 'Can DM · ' + left : 'Window closed'}</span>
+                      <button type="button" class="em-msgr-act em-msgr-act--del" title="Remove from list" aria-label="Remove from list" onClick=${function () { editMembers([], [p.id]); }}>×</button>
+                    </div>`;
+                  })}` : html`<div class="em-msgr-empty-sm">Save the list to see who's in it.</div>`}
+              </div>
+            </div>
+            <div class="em-soc-auto-foot">
+              ${msg && html`<span class=${'em-soc-note ' + (msg.ok ? 'is-ok' : 'is-err')}>${msg.text}</span>`}
+              ${l.id ? html`<button type="button" class="em-soc-btn em-soc-btn--ghost" onClick=${del}>Delete list</button>` : null}
+              <button type="button" class="em-soc-btn is-primary" disabled=${!!busy} onClick=${save}>${busy === 'save' ? 'Saving…' : (l.id ? 'Save list' : 'Create list')}</button>
+            </div>
+          </div>`;
+    }
+
+    function SocAudiencesView(props) {
+        var dState = useState({ loading: true, items: [], automations: [], emailLists: [], err: '' }); var d = dState[0], setD = dState[1];
+        var editState = useState(null); var edit = editState[0], setEdit = editState[1];
+        var ekState = useState(0); var editKey = ekState[0], setEditKey = ekState[1];
+        function load() {
+            socGet('audiences').then(function (r) { setD({ loading: false, items: r.items || [], automations: r.automations || [], emailLists: r.email_lists || [], err: '' }); })
+                .catch(function (e) { setD({ loading: false, items: [], automations: [], emailLists: [], err: cleanError(e) }); });
+        }
+        useEffect(function () { load(); }, []);
+        function open(x) { setEditKey(Date.now()); setEdit(x); }
+        var shown = d.items.filter(function (x) { return !props.account || String(x.account_id) === String(props.account); });
+        return html`
+          <div class=${'em-msgr em-msgr--socials' + (edit ? ' has-active' : '')}>
+            <aside class="em-msgr-side">
+              ${props.switcher}
+              <div class="em-msgr-scroll">
+                <div class="em-msgr-side-head"><button type="button" class="em-soc-btn is-primary em-soc-new" onClick=${function () { open(socAudBlank(props.accounts, props.account)); }}>＋ New list</button></div>
+                <div class="em-msgr-list">
+                  ${d.loading && html`<div class="em-msgr-empty-sm">Loading lists…</div>`}
+                  ${d.err && html`<div class="em-msgr-empty-sm em-chat-err">${d.err}</div>`}
+                  ${!d.loading && !d.err && shown.length === 0 && html`<div class="em-msgr-empty-sm">No lists yet. Group people who commented, asked about pricing or gave their email, then message them together.</div>`}
+                  ${shown.map(function (x) {
+                    return html`<button type="button" key=${x.id} class=${'em-soc-auto-card' + (edit && edit.id === x.id ? ' is-active' : '')} onClick=${function () { open(x); }}>
+                      <span class="em-soc-auto-card-top">${x.account && html`<${SocPlatBadge} platform=${x.account.platform} />`}<b>${x.name}</b>${x.auto && html`<span class="em-soc-chip">Auto</span>`}</span>
+                      <span class="em-soc-auto-sum">${x.account ? x.account.name + ' · ' : ''}${x.count} ${x.count === 1 ? 'person' : 'people'} · ${x.reachable} can get a DM now</span>
+                    </button>`;
+                  })}
+                </div>
+              </div>
+            </aside>
+            <section class="em-msgr-main">
+              ${edit ? html`<${SocListEditor} key=${'aud-' + editKey} item=${edit} accounts=${props.accounts} automations=${d.automations} emailLists=${d.emailLists}
+                  onBack=${function () { setEdit(null); }}
+                  onSaved=${function (r) { load(); if (r && r.id && r.rules) setEdit(r); }}
+                  onDeleted=${function () { setEdit(null); load(); }} />`
+                : html`<div class="em-msgr-empty">
+                  <div class="em-msgr-empty-orb">${emIco('users')}</div>
+                  <h3>Audiences</h3>
+                  <p>Lists of people from your comments and DMs. Message a list while their reply window is open, add them to an email list, tag them, or export them.</p>
+                </div>`}
+            </section>
+          </div>`;
+    }
+
+    // ── Socials → Influencers (2026-12-01, phase 4): campaigns, personal store codes, tracked links, results ──
+    var SOC_STAGES = [['prospect', 'Prospect'], ['contacted', 'Contacted'], ['accepted', 'Accepted'], ['content', 'Content in'], ['approved', 'Approved'], ['posted', 'Posted'], ['paid', 'Paid'], ['declined', 'Declined']];
+    function socMoney(cur, n) { n = Number(n) || 0; var whole = Math.round(n * 100) % 100 === 0; return (cur || '$') + n.toLocaleString(undefined, { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 }); }
+    function socCopy(text, done) {
+        function ok() { if (done) done(); }
+        if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(ok, ok); return; }
+        var ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); } catch (e) {} ta.remove(); ok();
+    }
+    function socCampBlank(accounts, preferred) {
+        var on = (accounts || []).filter(function (a) { return a.inbox_on; });
+        var first = on.filter(function (a) { return preferred && String(a.id) === String(preferred); })[0] || on.filter(function (a) { return a.platform === 'instagram'; })[0] || on[0];
+        return { id: 0, name: '', status: 'active', account_id: first ? first.id : 0, brief: '', offer: '', landing_url: '', program_id: '',
+            discount_type: 'percent', discount_amount: 10, deliverables: '', starts: '', ends: '', members: [], totals: null, stages: {},
+            target: { type: 'all', ids: [], items: [] }, sub_payments: 1 };
+    }
+
+    function SocInfMember(props) {
+        var m = props.m, cur = props.currency;
+        var openState = useState(false); var open = openState[0], setOpen = openState[1];
+        var codeState = useState(''); var code = codeState[0], setCode = codeState[1];
+        var notesState = useState(m.notes || ''); var notes = notesState[0], setNotes = notesState[1];
+        var feeState = useState(String(m.flat_fee || '')); var fee = feeState[0], setFee = feeState[1];
+        var copiedState = useState(''); var copied = copiedState[0], setCopied = copiedState[1];
+        var uqState = useState({ q: '', items: [] }); var uq = uqState[0], setUq = uqState[1];
+        useEffect(function () {
+            if (!open || m.user || uq.q.trim().length < 2) return;
+            var h = setTimeout(function () { socGet('influencers/users?search=' + encodeURIComponent(uq.q.trim())).then(function (d) { setUq(function (c) { return Object.assign({}, c, { items: d.items || [] }); }); }).catch(function () {}); }, 250);
+            return function () { clearTimeout(h); };
+        }, [uq.q, open]);
+        function copy(what, text) { socCopy(text, function () { setCopied(what); setTimeout(function () { setCopied(''); }, 1500); }); }
+        var who = m.user ? m.user.name : (m.name || (m.handle ? '@' + m.handle : 'Influencer'));
+        var av = m.user && m.user.avatar;
+        return html`
+          <div class=${'em-soc-inf-row' + (open ? ' is-open' : '') + (m.stage === 'declined' ? ' is-declined' : '')}>
+            <div class="em-soc-inf-main">
+              ${av ? html`<img class="em-msgr-ava" src=${av} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${who.replace('@', '').charAt(0).toUpperCase()}</span>`}
+              <span class="em-soc-inf-id">
+                <b>${who}</b>
+                <small>${[m.handle ? '@' + m.handle : '', m.platform ? socPlat(m.platform) : '', m.user ? 'gend.me member' : 'Not linked to a gend.me member'].filter(Boolean).join(' · ')}</small>
+              </span>
+              <select class="em-soc-in em-soc-inf-stage" aria-label="Stage" value=${m.stage} onChange=${function (e) { props.onUpdate(m.id, { stage: e.target.value }); }}>
+                ${SOC_STAGES.map(function (s) { return html`<option key=${s[0]} value=${s[0]}>${s[1]}</option>`; })}
+              </select>
+              <span class="em-soc-inf-code">
+                ${m.code ? html`<button type="button" class=${'em-soc-codechip' + (m.code.active ? '' : ' is-off')} title="Copy code" onClick=${function () { copy('code', m.code.code); }}>${copied === 'code' ? 'Copied' : m.code.code}</button>`
+                  : html`<span class="em-soc-note">No code yet</span>`}
+                ${m.flags.indexOf('auto_paused') >= 0 && html`<span class="em-soc-chip is-warn" title="Used unusually often in one hour">Auto-paused</span>`}
+              </span>
+              <span class="em-soc-inf-nums"><b>${m.stats.orders}</b> orders · <b>${socMoney(cur, m.stats.revenue)}</b> · <b>${socMoney(cur, m.stats.commission)}</b> commission${m.onboarding ? html` · <span class="em-soc-inf-onb" title="Onboarding steps done">${m.onboarding.done}/${m.onboarding.total}</span>` : null}${m.payments && m.payments.fee_outstanding > 0 ? html` · <b class="is-warn">${socMoney(cur, m.payments.fee_outstanding)} fee owed</b>` : null}</span>
+              <button type="button" class="em-msgr-act" aria-expanded=${open ? 'true' : 'false'} title=${open ? 'Close' : 'Details'} onClick=${function () { setOpen(!open); }}>${open ? '▴' : '▾'}</button>
+            </div>
+            ${open && html`
+              <div class="em-soc-inf-more">
+                ${m.onboarding && html`<${SocInfOnboarding} m=${m} onTerms=${function (v) { props.onTerms(m.id, v); }} onKit=${function () {
+                  window.gendConfirm('Email the welcome kit (code, tracked link, offer, brief and deliverables) to ' + who + '?', { ok: 'Send' }).then(function (yes) { if (yes) props.onKit(m.id); });
+                }} />`}
+                ${!m.user && html`
+                  <div class="em-soc-inf-blk">
+                    <span class="em-soc-lbl">Link a gend.me member (needed for a code: commission goes to their account)</span>
+                    <input type="search" class="em-soc-in" placeholder="Search members by name or username…" value=${uq.q} onInput=${function (e) { var v = e.target.value; setUq(function (c) { return Object.assign({}, c, { q: v }); }); }} />
+                    ${uq.items.map(function (u) {
+                      return html`<button type="button" key=${u.id} class="em-soc-aud-person" onClick=${function () { props.onUpdate(m.id, { user_id: u.id }); }}>
+                        <img class="em-msgr-ava" src=${u.avatar} alt="" /><span>${u.name} <small>@${u.username}</small></span><span class="em-soc-aud-plus">Link</span></button>`;
+                    })}
+                  </div>`}
+                ${m.user && !m.code && html`
+                  <div class="em-soc-inf-blk">
+                    <span class="em-soc-lbl">Their store code (leave blank for one made from their handle)</span>
+                    <div class="em-soc-aud-row">
+                      <input type="text" class="em-soc-in" placeholder="e.g. MAYA15" maxLength="20" value=${code} onInput=${function (e) { setCode(e.target.value.toUpperCase()); }} />
+                      <button type="button" class="em-soc-btn is-primary" onClick=${function () { props.onCode(m.id, code); }}>Create code</button>
+                    </div>
+                  </div>`}
+                ${m.code && html`
+                  <div class="em-soc-inf-blk">
+                    <span class="em-soc-lbl">Code ${m.code.code} · used ${m.code.usage_count}${m.code.usage_limit ? ' of ' + m.code.usage_limit : ''} times${m.code.expires ? ' · ends ' + m.code.expires : ''}</span>
+                    <div class="em-soc-aud-row">
+                      <button type="button" class="em-soc-btn" onClick=${function () { props.onCodeStatus(m.id, !m.code.active); }}>${m.code.active ? 'Pause code' : 'Turn code back on'}</button>
+                      ${m.link && html`<button type="button" class="em-soc-btn" onClick=${function () { copy('link', m.link); }}>${copied === 'link' ? 'Link copied' : 'Copy tracked link'}</button>`}
+                    </div>
+                    ${m.link && html`<code class="em-soc-inf-link">${m.link}</code>`}
+                  </div>`}
+                <div class="em-soc-inf-stats">
+                  <div class="em-soc-stat"><b>${m.stats.orders}</b><span>Orders</span></div>
+                  <div class="em-soc-stat"><b>${socMoney(cur, m.stats.revenue)}</b><span>Revenue</span></div>
+                  <div class="em-soc-stat"><b>${socMoney(cur, m.stats.discount)}</b><span>Discount given</span></div>
+                  <div class="em-soc-stat"><b>${socMoney(cur, m.stats.commission)}</b><span>Commission</span></div>
+                  <div class="em-soc-stat"><b>${socMoney(cur, m.stats.commission_paid)}</b><span>Commission paid</span></div>
+                </div>
+                <${SocInfContent} m=${m} onAdd=${function (body) { return props.onContentAdd(m.id, body); }} onUpdate=${function (cid, body) {
+                  if (!body.remove) return props.onContentUpdate(m.id, cid, body);
+                  return window.gendConfirm('Remove this content link?', { danger: true, ok: 'Remove' }).then(function (yes) { if (yes) return props.onContentUpdate(m.id, cid, body); });
+                }} />
+                ${m.payments && html`<${SocInfPay} m=${m} currency=${cur} onPay=${function (body) { return props.onPay(m.id, body); }} onPayUpdate=${props.onPayUpdate} />`}
+                <div class="em-soc-aud-grid">
+                  <label><span class="em-soc-lbl">Flat fee (${cur})</span><input type="number" min="0" step="0.01" class="em-soc-in" value=${fee} onInput=${function (e) { setFee(e.target.value); }} /></label>
+                </div>
+                <label class="em-soc-inf-blk"><span class="em-soc-lbl">Notes</span><textarea class="em-soc-in" rows="3" value=${notes} onInput=${function (e) { setNotes(e.target.value); }}></textarea></label>
+                <div class="em-soc-aud-row">
+                  <button type="button" class="em-soc-btn" onClick=${function () { props.onUpdate(m.id, { notes: notes, flat_fee: Number(fee) || 0 }); }}>Save notes and fee</button>
+                  <button type="button" class="em-soc-btn em-soc-btn--ghost" onClick=${function () { props.onRemove(m); }}>Remove from campaign</button>
+                </div>
+              </div>`}
+          </div>`;
+    }
+
+    function SocCampaignEditor(props) {
+        var cState = useState(props.item); var c = cState[0], setC = cState[1];
+        var tabState = useState(props.item.id ? 'roster' : 'settings'); var tab = tabState[0], setTab = tabState[1];
+        var busyState = useState(''); var busy = busyState[0], setBusy = busyState[1];
+        var msgState = useState(null); var msg = msgState[0], setMsg = msgState[1];
+        var stageState = useState(''); var stageF = stageState[0], setStageF = stageState[1];
+        var addState = useState({ open: false, mode: 'member', q: '', items: [], handle: '', platform: 'instagram', email: '' }); var add = addState[0], setAdd = addState[1];
+        var pqState = useState({ q: '', items: null }); var pq = pqState[0], setPq = pqState[1];
+        var catsState = useState(null); var cats = catsState[0], setCats = catsState[1];
+        var tgt = c.target || { type: 'all', ids: [], items: [] };
+        function setTarget(t) { set('target', Object.assign({ type: 'all', ids: [], items: [] }, t)); }
+        useEffect(function () {
+            if (tgt.type !== 'products') return;
+            var h = setTimeout(function () { socGet('influencers/products?search=' + encodeURIComponent(pq.q.trim())).then(function (d) { setPq(function (o) { return Object.assign({}, o, { items: d.items || [] }); }); }).catch(function () { setPq(function (o) { return Object.assign({}, o, { items: [] }); }); }); }, 250);
+            return function () { clearTimeout(h); };
+        }, [pq.q, tgt.type]);
+        useEffect(function () {
+            if (tgt.type !== 'categories' || cats) return;
+            socGet('influencers/categories').then(function (d) { setCats(d.items || []); }).catch(function () { setCats([]); });
+        }, [tgt.type]);
+        var subMode = Number(c.sub_payments) === 0 ? 'all' : (Number(c.sub_payments) > 1 ? 'n' : 'first');
+        var cur = props.currency;
+        var accs = (props.accounts || []).filter(function (x) { return x.inbox_on; });
+        function set(k, v) { setMsg(null); setC(function (o) { var n = Object.assign({}, o); n[k] = v; return n; }); }
+        function reload(id) {
+            socGet('influencers/campaigns/' + (id || c.id)).then(function (d) { setC(d); }).catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        useEffect(function () { if (c.id) reload(c.id); }, []);
+        useEffect(function () {
+            if (!add.open || add.mode !== 'member' || add.q.trim().length < 2) return;
+            var h = setTimeout(function () { socGet('influencers/users?search=' + encodeURIComponent(add.q.trim())).then(function (d) { setAdd(function (o) { return Object.assign({}, o, { items: d.items || [] }); }); }).catch(function () {}); }, 250);
+            return function () { clearTimeout(h); };
+        }, [add.q, add.open, add.mode]);
+        function save() {
+            setBusy('save'); setMsg(null);
+            var body = { name: c.name, status: c.status, account_id: c.account_id, brief: c.brief, offer: c.offer, landing_url: c.landing_url, program_id: c.program_id,
+                discount_type: c.discount_type, discount_amount: Number(c.discount_amount) || 0, deliverables: c.deliverables, starts: c.starts, ends: c.ends,
+                target: { type: (c.target && c.target.type) || 'all', ids: (c.target && c.target.ids) || [] }, sub_payments: Number(c.sub_payments) };
+            socPost('influencers/campaigns' + (c.id ? '/' + c.id : ''), body).then(function (r) {
+                setBusy(''); setMsg({ ok: true, text: c.id ? 'Saved. Codes follow the new discount and dates.' : 'Campaign created. Add influencers next.' });
+                var first = !c.id; props.onSaved(r); reload(r.id); if (first) setTab('roster');
+            }).catch(function (e) { setBusy(''); setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        function call(p, body, ok, strict) {
+            setMsg(null);
+            return socPost(p, body).then(function () { if (ok) setMsg({ ok: true, text: ok }); reload(); props.onSaved(); })
+                .catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); if (strict) throw e; });
+        }
+        function addMember(body) { call('influencers/campaigns/' + c.id + '/members', body, 'Influencer added.').then(function () { setAdd(function (o) { return Object.assign({}, o, { q: '', items: [], handle: '', email: '' }); }); }); }
+        function removeMember(m) {
+            window.gendConfirm('Remove ' + (m.user ? m.user.name : (m.name || '@' + m.handle)) + ' from this campaign? Their code is paused; past orders keep their credit.', { danger: true, ok: 'Remove' }).then(function (yes) {
+                if (!yes) return;
+                apiFetch({ url: SOC_ROOT + 'influencers/members/' + m.id, method: 'DELETE' }).then(function () { reload(); props.onSaved(); }).catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+            });
+        }
+        function del() {
+            window.gendConfirm('Delete the campaign "' + c.name + '"? All its codes are paused. Orders already credited keep their commission.', { danger: true, ok: 'Delete' }).then(function (yes) {
+                if (!yes) return;
+                apiFetch({ url: SOC_ROOT + 'influencers/campaigns/' + c.id, method: 'DELETE' }).then(function () { props.onDeleted(c.id); }).catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+            });
+        }
+        var t = c.totals || { influencers: 0, orders: 0, revenue: 0, discount: 0, commission: 0, flat_fees: 0 };
+        var members = (c.members || []).filter(function (m) { return !stageF || m.stage === stageF; });
+        var prog = c.program_id ? (props.programs || []).filter(function (p) { return p.id === c.program_id; })[0] : null;
+        return html`
+          <div class="em-soc-auto-ed em-soc-inf">
+            <div class="em-soc-auto-head">
+              <button type="button" class="em-gchat-back" aria-label="Back" onClick=${props.onBack}>‹</button>
+              <input class="em-soc-auto-name" type="text" placeholder="Campaign name (e.g. Web Builder launch)" value=${c.name} onInput=${function (e) { set('name', e.target.value); }} />
+              <span class=${'em-soc-chip' + (c.status === 'active' ? ' is-good' : '')}>${c.status === 'active' ? 'Active' : (c.status === 'ended' ? 'Ended' : 'Draft')}</span>
+            </div>
+            ${c.id ? html`<div class="em-soc-stats">
+              <${SocAutoStat} n=${t.influencers} label="Influencers" /><${SocAutoStat} n=${t.orders} label="Orders" />
+              <${SocAutoStat} n=${socMoney(cur, t.revenue)} label="Revenue" /><${SocAutoStat} n=${socMoney(cur, t.discount)} label="Discount given" />
+              <${SocAutoStat} n=${socMoney(cur, t.commission)} label="Commission" /><${SocAutoStat} n=${socMoney(cur, t.flat_fees)} label="Flat fees" />
+            </div>` : null}
+            ${c.id ? html`<div class="em-msgr-pills em-soc-inf-tabs">
+              <button type="button" class=${'em-msgr-pill' + (tab === 'roster' ? ' is-active' : '')} onClick=${function () { setTab('roster'); }}>Influencers</button>
+              <button type="button" class=${'em-msgr-pill' + (tab === 'settings' ? ' is-active' : '')} onClick=${function () { setTab('settings'); }}>Settings</button>
+            </div>` : null}
+            <div class="em-soc-inf-body">
+              ${tab === 'settings' ? html`
+                <div class="em-soc-auto-form">
+                  <section class="em-soc-sec">
+                    <h4>Account</h4>
+                    <div class="em-soc-choices">${accs.map(function (x) {
+                      return html`<button type="button" key=${x.id} class=${'em-soc-choice' + (c.account_id === x.id ? ' is-on' : '')} onClick=${function () { set('account_id', x.id); }}>
+                        <span class="em-soc-pick-face">${x.picture ? html`<img class="em-msgr-ava" src=${x.picture} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${String(x.name).charAt(0)}</span>`}<${SocPlatBadge} platform=${x.platform} /></span>
+                        <span class="em-soc-choice-id"><span>${x.name}</span><small>${x.platform === 'facebook' ? 'Facebook Page' : socPlat(x.platform)}</small></span></button>`;
+                    })}</div>
+                  </section>
+                  <section class="em-soc-sec">
+                    <h4>Offer and brief</h4>
+                    <label><span class="em-soc-lbl">Offer (what followers get)</span><input type="text" class="em-soc-in" placeholder="e.g. 15% off the Web Builder plan" value=${c.offer} onInput=${function (e) { set('offer', e.target.value); }} /></label>
+                    <label><span class="em-soc-lbl">Brief for influencers</span><textarea class="em-soc-in" rows="4" value=${c.brief} onInput=${function (e) { set('brief', e.target.value); }}></textarea></label>
+                    <label><span class="em-soc-lbl">Deliverables</span><textarea class="em-soc-in" rows="2" placeholder="e.g. 1 Reel + 3 Stories, #ad, tag @gend_me, by Dec 15" value=${c.deliverables} onInput=${function (e) { set('deliverables', e.target.value); }}></textarea></label>
+                  </section>
+                  <section class="em-soc-sec">
+                    <h4>What the code discounts</h4>
+                    <div class="em-msgr-pills" role="radiogroup" aria-label="What the code discounts">
+                      ${[['all', 'All store products'], ['products', 'Chosen products'], ['categories', 'Chosen categories']].map(function (v) {
+                        return html`<button type="button" key=${v[0]} role="radio" aria-checked=${tgt.type === v[0] ? 'true' : 'false'} class=${'em-msgr-pill' + (tgt.type === v[0] ? ' is-active' : '')}
+                          onClick=${function () { setTarget({ type: v[0], ids: v[0] === tgt.type ? tgt.ids : [], items: v[0] === tgt.type ? tgt.items : [] }); }}>${v[1]}</button>`;
+                      })}
+                    </div>
+                    <p class="em-soc-hint">Task credits, retainers and task products never take influencer codes.</p>
+                    ${tgt.type === 'products' && html`
+                      ${tgt.items && tgt.items.length > 0 && html`<div class="em-soc-choices em-soc-picked">${tgt.items.map(function (it) {
+                        return html`<span key=${it.id} class="em-soc-chip is-good">${it.name}<button type="button" class="em-soc-chip-x" aria-label=${'Remove ' + it.name}
+                          onClick=${function () { setTarget({ type: 'products', ids: tgt.ids.filter(function (x) { return x !== it.id; }), items: tgt.items.filter(function (x) { return x.id !== it.id; }) }); }}>×</button></span>`;
+                      })}</div>`}
+                      <input type="search" class="em-soc-in" placeholder="Search store products…" value=${pq.q} onInput=${function (e) { var v = e.target.value; setPq(function (o) { return Object.assign({}, o, { q: v }); }); }} />
+                      <div class="em-soc-prodlist">
+                        ${pq.items === null && html`<div class="em-msgr-empty-sm">Loading products…</div>`}
+                        ${pq.items && pq.items.length === 0 && html`<div class="em-msgr-empty-sm">No store products match.</div>`}
+                        ${(pq.items || []).map(function (pr) {
+                          var on = tgt.ids.indexOf(pr.id) >= 0;
+                          return html`<button type="button" key=${pr.id} class=${'em-soc-prod' + (on ? ' is-on' : '')} aria-pressed=${on ? 'true' : 'false'}
+                            onClick=${function () { setTarget(on ? { type: 'products', ids: tgt.ids.filter(function (x) { return x !== pr.id; }), items: tgt.items.filter(function (x) { return x.id !== pr.id; }) }
+                              : { type: 'products', ids: tgt.ids.concat([pr.id]), items: (tgt.items || []).concat([{ id: pr.id, name: pr.name }]) }); }}>
+                            ${pr.image ? html`<img src=${pr.image} alt="" loading="lazy" />` : html`<span class="em-soc-prod-noimg"></span>`}
+                            <span class="em-soc-prod-name">${pr.name}${pr.subscription ? html` <small class="em-soc-kind">Subscription</small>` : null}</span>
+                            <span class="em-soc-prod-price">${pr.price}</span><span class="em-soc-prod-tick">${on ? '✓' : '+'}</span></button>`;
+                        })}
+                      </div>`}
+                    ${tgt.type === 'categories' && html`<div class="em-soc-choices">
+                      ${cats === null && html`<div class="em-msgr-empty-sm">Loading categories…</div>`}
+                      ${(cats || []).map(function (ct) {
+                        var on = tgt.ids.indexOf(ct.id) >= 0;
+                        return html`<button type="button" key=${ct.id} class=${'em-msgr-pill' + (on ? ' is-active' : '')} aria-pressed=${on ? 'true' : 'false'}
+                          onClick=${function () { setTarget(on ? { type: 'categories', ids: tgt.ids.filter(function (x) { return x !== ct.id; }), items: [] } : { type: 'categories', ids: tgt.ids.concat([ct.id]), items: [] }); }}>${ct.name} <small>${ct.count}</small></button>`;
+                      })}
+                    </div>`}
+                    <label class="em-soc-lbl">Subscriptions</label>
+                    <div class="em-soc-aud-row">
+                      <select class="em-soc-in" aria-label="How long the discount lasts on subscriptions" value=${subMode}
+                        onChange=${function (e) { var v = e.target.value; set('sub_payments', v === 'all' ? 0 : (v === 'n' ? (Number(c.sub_payments) > 1 ? Number(c.sub_payments) : 3) : 1)); }}>
+                        <option value="first">First payment only</option><option value="n">First few payments</option><option value="all">Every payment</option>
+                      </select>
+                      ${subMode === 'n' && html`<label class="em-soc-subn"><input type="number" min="2" max="36" class="em-soc-in" value=${String(c.sub_payments)} onInput=${function (e) { set('sub_payments', Math.max(2, Math.min(36, Number(e.target.value) || 2))); }} /><span>payments</span></label>`}
+                    </div>
+                    <p class="em-soc-hint">${subMode === 'all' ? 'Every renewal of a subscription bought with the code is discounted, and the influencer keeps earning commission on it.'
+                      : (subMode === 'n' ? 'The first payment and the next renewals are discounted, ' + c.sub_payments + ' payments in total. The influencer earns commission on those payments.'
+                      : 'Only the first payment is discounted; renewals are full price.')} Customers keep what they were promised even if the campaign ends.</p>
+                  </section>
+                  <section class="em-soc-sec">
+                    <h4>Codes and commission</h4>
+                    <p class="em-soc-hint">Every influencer gets their own code. Codes work on store products only (not task credits or retainers), can't be combined with other codes, and can't be used by the influencer themselves. A tracked link always wins over a code.</p>
+                    <div class="em-soc-aud-grid">
+                      <label><span class="em-soc-lbl">Discount</span>
+                        <select class="em-soc-in" value=${c.discount_type} onChange=${function (e) { set('discount_type', e.target.value); }}>
+                          <option value="percent">Percent off</option><option value="fixed_cart">Amount off the order</option>
+                        </select></label>
+                      <label><span class="em-soc-lbl">${c.discount_type === 'percent' ? 'Percent' : 'Amount (' + cur + ')'}</span><input type="number" min="0" step="0.5" class="em-soc-in" value=${String(c.discount_amount)} onInput=${function (e) { set('discount_amount', e.target.value); }} /></label>
+                      <label><span class="em-soc-lbl">Commission program</span>
+                        <select class="em-soc-in" value=${c.program_id} onChange=${function (e) { set('program_id', e.target.value); }}>
+                          <option value="">Their own Sales Team program</option>
+                          ${(props.programs || []).map(function (p) { return html`<option key=${p.id} value=${p.id}>${p.name}${p.rate ? ' · from ' + p.rate + '%' : ''}</option>`; })}
+                        </select></label>
+                    </div>
+                    <p class="em-soc-hint">${prog ? 'Commission from ' + prog.rate + '% of the sale, paid ' + prog.wait_days + ' days after the order completes (Sales Team rules).'
+                      : 'Each influencer earns under their own Sales Team program, the same as their invite link: same commission, same tracking, one programme.'}</p>
+                    <label><span class="em-soc-lbl">Where the tracked link goes</span><input type="url" class="em-soc-in" placeholder="https://gend.me/… (blank = home page)" value=${c.landing_url} onInput=${function (e) { set('landing_url', e.target.value); }} /></label>
+                    <div class="em-soc-aud-grid">
+                      <label><span class="em-soc-lbl">Starts</span><input type="date" class="em-soc-in" value=${c.starts || ''} onInput=${function (e) { set('starts', e.target.value); }} /></label>
+                      <label><span class="em-soc-lbl">Ends (codes expire)</span><input type="date" class="em-soc-in" value=${c.ends || ''} onInput=${function (e) { set('ends', e.target.value); }} /></label>
+                      <label><span class="em-soc-lbl">Status</span>
+                        <select class="em-soc-in" value=${c.status} onChange=${function (e) { set('status', e.target.value); }}>
+                          <option value="active">Active</option><option value="draft">Draft</option><option value="ended">Ended (pauses all codes)</option>
+                        </select></label>
+                    </div>
+                  </section>
+                </div>` : html`
+                <div class="em-soc-inf-roster">
+                  <div class="em-soc-inf-pipe" role="tablist" aria-label="Pipeline">
+                    <button type="button" class=${'em-soc-pipe' + (!stageF ? ' is-on' : '')} onClick=${function () { setStageF(''); }}><b>${(c.members || []).length}</b><span>All</span></button>
+                    ${SOC_STAGES.map(function (s) {
+                      return html`<button type="button" key=${s[0]} class=${'em-soc-pipe' + (stageF === s[0] ? ' is-on' : '')} onClick=${function () { setStageF(stageF === s[0] ? '' : s[0]); }}><b>${(c.stages || {})[s[0]] || 0}</b><span>${s[1]}</span></button>`;
+                    })}
+                  </div>
+                  <div class="em-soc-aud-row">
+                    <button type="button" class="em-soc-btn is-primary" onClick=${function () { setAdd(function (o) { return Object.assign({}, o, { open: !o.open }); }); }}>${add.open ? 'Done adding' : '＋ Add influencer'}</button>
+                  </div>
+                  ${add.open && html`<div class="em-soc-aud-add">
+                    <div class="em-msgr-pills">
+                      <button type="button" class=${'em-msgr-pill' + (add.mode === 'member' ? ' is-active' : '')} onClick=${function () { setAdd(function (o) { return Object.assign({}, o, { mode: 'member' }); }); }}>gend.me member</button>
+                      <button type="button" class=${'em-msgr-pill' + (add.mode === 'handle' ? ' is-active' : '')} onClick=${function () { setAdd(function (o) { return Object.assign({}, o, { mode: 'handle' }); }); }}>Prospect by handle</button>
+                    </div>
+                    ${add.mode === 'member' ? html`
+                      <input type="search" class="em-soc-in" placeholder="Search members by name or username…" value=${add.q} onInput=${function (e) { var v = e.target.value; setAdd(function (o) { return Object.assign({}, o, { q: v }); }); }} />
+                      ${add.items.map(function (u) {
+                        return html`<button type="button" key=${u.id} class="em-soc-aud-person" onClick=${function () { addMember({ user_id: u.id }); }}>
+                          <img class="em-msgr-ava" src=${u.avatar} alt="" /><span>${u.name} <small>@${u.username}</small></span><span class="em-soc-aud-plus">＋</span></button>`;
+                      })}` : html`
+                      <div class="em-soc-aud-grid">
+                        <label><span class="em-soc-lbl">Handle</span><input type="text" class="em-soc-in" placeholder="@creator" value=${add.handle} onInput=${function (e) { var v = e.target.value; setAdd(function (o) { return Object.assign({}, o, { handle: v }); }); }} /></label>
+                        <label><span class="em-soc-lbl">Platform</span><select class="em-soc-in" value=${add.platform} onChange=${function (e) { var v = e.target.value; setAdd(function (o) { return Object.assign({}, o, { platform: v }); }); }}>
+                          <option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="tiktok">TikTok</option><option value="youtube">YouTube</option><option value="other">Other</option></select></label>
+                        <label><span class="em-soc-lbl">Email (optional)</span><input type="email" class="em-soc-in" value=${add.email} onInput=${function (e) { var v = e.target.value; setAdd(function (o) { return Object.assign({}, o, { email: v }); }); }} /></label>
+                      </div>
+                      <div class="em-soc-aud-row"><button type="button" class="em-soc-btn is-primary" disabled=${!add.handle.trim()} onClick=${function () { addMember({ handle: add.handle, platform: add.platform, email: add.email }); }}>Add prospect</button></div>`}
+                  </div>`}
+                  ${(c.members || []).length === 0 && html`<div class="em-msgr-empty-sm">No influencers yet. Add gend.me members to give them a code, or note prospects by handle while you reach out.</div>`}
+                  ${members.map(function (m) {
+                    return html`<${SocInfMember} key=${m.id} m=${m} currency=${cur}
+                      onUpdate=${function (id, body) { call('influencers/members/' + id, body, body.stage ? '' : (body.user_id ? 'Member linked. You can create their code now.' : 'Saved.')); }}
+                      onCode=${function (id, code) { call('influencers/members/' + id + '/code', { code: code }, 'Code created.'); }}
+                      onCodeStatus=${function (id, active) { call('influencers/members/' + id + '/code-status', { active: active }, active ? 'Code is on.' : 'Code paused.'); }}
+                      onTerms=${function (id, agreed) { call('influencers/members/' + id + '/terms', { agreed: agreed }, agreed ? 'Marked as agreed.' : ''); }}
+                      onKit=${function (id) { call('influencers/members/' + id + '/kit', {}, 'Welcome kit sent.'); }}
+                      onContentAdd=${function (id, body) { return call('influencers/members/' + id + '/content', body, 'Content link added.', true); }}
+                      onContentUpdate=${function (id, cid, body) { return call('influencers/members/' + id + '/content/' + cid, body, body.remove ? 'Link removed.' : ''); }}
+                      onPay=${function (id, body) { return call('influencers/members/' + id + '/payments', body, 'Payment recorded.', true); }}
+                      onPayUpdate=${function (pid, body) { return call('influencers/payments/' + pid, body, body.status === 'void' ? 'Payment voided.' : 'Payment updated.'); }}
+                      onRemove=${removeMember} />`;
+                  })}
+                </div>`}
+            </div>
+            <div class="em-soc-auto-foot">
+              ${msg && html`<span class=${'em-soc-note ' + (msg.ok ? 'is-ok' : 'is-err')}>${msg.text}</span>`}
+              ${c.id ? html`<button type="button" class="em-soc-btn em-soc-btn--ghost" onClick=${del}>Delete campaign</button>` : null}
+              ${(tab === 'settings' || !c.id) && html`<button type="button" class="em-soc-btn is-primary" disabled=${!!busy} onClick=${save}>${busy ? 'Saving…' : (c.id ? 'Save settings' : 'Create campaign')}</button>`}
+            </div>
+          </div>`;
+    }
+
+    // ── Influencers: onboarding, content, payments, recruiting, performance (2026-12-06; also the Sales Team page's
+    //    Influencers tab) ──
+    var SOC_PAY_METHODS = [['bank', 'Bank transfer'], ['etransfer', 'Interac e-Transfer'], ['paypal', 'PayPal'], ['wallet', 'gend.me wallet'], ['store_credit', 'Store credit'], ['cheque', 'Cheque'], ['other', 'Other']];
+    var SOC_PAY_KINDS = [['fee', 'Flat fee'], ['bonus', 'Bonus'], ['other', 'Other']];
+    var SOC_CONTENT = [['submitted', 'Submitted'], ['approved', 'Approved'], ['posted', 'Posted'], ['rejected', 'Needs changes']];
+    function socLabel(list, v) { var f = list.filter(function (x) { return x[0] === v; })[0]; return f ? f[1] : (v || ''); }
+    function socToday() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function socDay(s) { if (!s) return ''; var d = new Date(String(s).replace(' ', 'T') + (String(s).length > 10 ? 'Z' : 'T12:00:00')); return isNaN(d) ? String(s) : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); }
+    // CSV download; cells that start like a formula are quoted so a spreadsheet never runs them.
+    function socCsv(name, head, rows) {
+        function cell(v) { v = v === null || v === undefined ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
+        var text = [head].concat(rows).map(function (r) { return r.map(cell).join(','); }).join('\r\n');
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }));
+        a.download = name; document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    }
+
+    function SocPayForm(props) {
+        var cur = props.currency;
+        var fState = useState({ kind: props.kind || 'fee', amount: props.amount ? String(props.amount) : '', status: 'paid', method: 'bank', paid_at: socToday(), due_date: '', reference: '', note: '' });
+        var f = fState[0], setF = fState[1];
+        var busyState = useState(false); var busy = busyState[0], setBusy = busyState[1];
+        function set(k, v) { setF(function (o) { var n = Object.assign({}, o); n[k] = v; return n; }); }
+        function submit() {
+            var body = { kind: f.kind, amount: Number(f.amount) || 0, status: f.status, method: f.method, reference: f.reference, note: f.note };
+            if (f.status === 'paid') body.paid_at = f.paid_at; else body.due_date = f.due_date;
+            setBusy(true);
+            Promise.resolve(props.onSubmit(body)).then(function () { setBusy(false); }, function () { setBusy(false); });
+        }
+        return html`
+          <div class="em-soc-payform">
+            <div class="em-soc-aud-grid">
+              <label><span class="em-soc-lbl">Type</span><select class="em-soc-in" value=${f.kind} onChange=${function (e) { set('kind', e.target.value); }}>
+                ${SOC_PAY_KINDS.map(function (k) { return html`<option key=${k[0]} value=${k[0]}>${k[1]}</option>`; })}</select></label>
+              <label><span class="em-soc-lbl">Amount (${cur})</span><input type="number" min="0.01" step="0.01" class="em-soc-in" value=${f.amount} onInput=${function (e) { set('amount', e.target.value); }} /></label>
+              <label><span class="em-soc-lbl">Status</span><select class="em-soc-in" value=${f.status} onChange=${function (e) { set('status', e.target.value); }}>
+                <option value="paid">Paid</option><option value="due">Owed (not paid yet)</option></select></label>
+              ${f.status === 'paid'
+                ? html`<label><span class="em-soc-lbl">Paid on</span><input type="date" class="em-soc-in" value=${f.paid_at} onInput=${function (e) { set('paid_at', e.target.value); }} /></label>`
+                : html`<label><span class="em-soc-lbl">Due by</span><input type="date" class="em-soc-in" value=${f.due_date} onInput=${function (e) { set('due_date', e.target.value); }} /></label>`}
+              <label><span class="em-soc-lbl">Method</span><select class="em-soc-in" value=${f.method} onChange=${function (e) { set('method', e.target.value); }}>
+                ${SOC_PAY_METHODS.map(function (k) { return html`<option key=${k[0]} value=${k[0]}>${k[1]}</option>`; })}</select></label>
+              <label><span class="em-soc-lbl">Reference (optional)</span><input type="text" maxLength="120" class="em-soc-in" placeholder="e.g. transfer #1042" value=${f.reference} onInput=${function (e) { set('reference', e.target.value); }} /></label>
+            </div>
+            <label class="em-soc-inf-blk"><span class="em-soc-lbl">Note (optional)</span><input type="text" maxLength="300" class="em-soc-in" value=${f.note} onInput=${function (e) { set('note', e.target.value); }} /></label>
+            <p class="em-soc-hint">A record for your books: this doesn't send money. Never type bank or card numbers here.</p>
+            <div class="em-soc-aud-row">
+              <button type="button" class="em-soc-btn is-primary" disabled=${busy || !(Number(f.amount) > 0)} onClick=${submit}>${busy ? 'Saving…' : 'Save payment'}</button>
+              ${props.onCancel && html`<button type="button" class="em-soc-btn em-soc-btn--ghost" onClick=${props.onCancel}>Cancel</button>`}
+            </div>
+          </div>`;
+    }
+
+    function SocPayItem(props) {
+        var p = props.p, cur = props.currency;
+        return html`
+          <div class=${'em-soc-payitem is-' + p.status}>
+            <span class="em-soc-payitem-main">
+              <b>${socMoney(cur, p.amount)}</b> <span>${socLabel(SOC_PAY_KINDS, p.kind)}${props.showPayee && p.payee ? ' · ' + p.payee : ''}</span>
+              <small>${p.status === 'paid' ? 'Paid ' + socDay(p.paid_at) : (p.status === 'due' ? 'Owed' + (p.due_date ? ' by ' + socDay(p.due_date) : '') : 'Voided')}${p.method ? ' · ' + socLabel(SOC_PAY_METHODS, p.method) : ''}${p.reference ? ' · ' + p.reference : ''}${p.note ? ' · ' + p.note : ''}</small>
+            </span>
+            <span class=${'em-soc-chip' + (p.status === 'paid' ? ' is-good' : (p.status === 'due' ? ' is-warn' : ''))}>${p.status === 'paid' ? 'Paid' : (p.status === 'due' ? 'Owed' : 'Void')}</span>
+            ${p.status === 'due' && html`<button type="button" class="em-soc-btn" onClick=${function () { props.onUpdate(p.id, { status: 'paid', paid_at: socToday() }); }}>Mark paid</button>`}
+            ${p.status !== 'void' && html`<button type="button" class="em-soc-btn em-soc-btn--ghost" onClick=${function () {
+                window.gendConfirm('Void this ' + socMoney(cur, p.amount) + ' payment record? It stays in the history, crossed out.', { danger: true, ok: 'Void' }).then(function (yes) { if (yes) props.onUpdate(p.id, { status: 'void' }); });
+            }}>Void</button>`}
+          </div>`;
+    }
+
+    function SocInfOnboarding(props) {
+        var m = props.m, ob = m.onboarding || { steps: [], done: 0, total: 0 };
+        var pct = ob.total ? Math.round(ob.done * 100 / ob.total) : 0;
+        return html`
+          <div class="em-soc-inf-blk em-soc-onb">
+            <span class="em-soc-lbl">Onboarding · ${ob.done} of ${ob.total} done</span>
+            <div class="em-soc-onb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${pct}><i style=${{ width: pct + '%' }}></i></div>
+            <ul class="em-soc-onb-steps">
+              ${(ob.steps || []).map(function (s) { return html`<li key=${s.key} class=${s.done ? 'is-done' : ''}><span aria-hidden="true">${s.done ? '✓' : ''}</span>${s.label}</li>`; })}
+            </ul>
+            <div class="em-soc-aud-row">
+              <label class="em-soc-onb-terms"><input type="checkbox" checked=${!!ob.terms_at} onChange=${function (e) { props.onTerms(e.target.checked); }} />
+                <span>${ob.terms_at ? 'Agreed to the brief and terms on ' + socDay(ob.terms_at) : 'Mark as agreed to the brief and terms'}</span></label>
+              ${m.user && html`<button type="button" class="em-soc-btn" onClick=${props.onKit}>${ob.kit_sent_at ? 'Resend welcome kit' : 'Send welcome kit'}</button>`}
+            </div>
+            ${ob.kit_sent_at ? html`<p class="em-soc-hint">Welcome kit sent ${socDay(ob.kit_sent_at)}.</p>`
+              : html`<p class="em-soc-hint">${m.user ? 'The kit emails their code, tracked link, the offer, the brief and the deliverables to their gend.me account.' : 'Link a gend.me member to send the welcome kit.'}</p>`}
+          </div>`;
+    }
+
+    function SocInfContent(props) {
+        var m = props.m;
+        var aState = useState({ url: '', note: '' }); var a = aState[0], setA = aState[1];
+        var list = m.content || [];
+        return html`
+          <div class="em-soc-inf-blk">
+            <span class="em-soc-lbl">Content · ${list.length} link${list.length === 1 ? '' : 's'}</span>
+            ${list.length === 0 && html`<div class="em-msgr-empty-sm">No content yet. Paste the link to each draft, post, reel or video as it comes in, then approve it and mark it posted.</div>`}
+            ${list.map(function (c) {
+              return html`<div key=${c.id} class=${'em-soc-content is-' + c.status}>
+                <a class="em-soc-content-url" href=${c.url} target="_blank" rel="noopener noreferrer">${c.url.replace(/^https?:\/\//, '')}</a>
+                ${c.note && html`<small>${c.note}</small>`}
+                <select class="em-soc-in" aria-label="Content status" value=${c.status} onChange=${function (e) { props.onUpdate(c.id, { status: e.target.value }); }}>
+                  ${SOC_CONTENT.map(function (s) { return html`<option key=${s[0]} value=${s[0]}>${s[1]}</option>`; })}
+                </select>
+                <button type="button" class="em-msgr-act" title="Remove link" aria-label="Remove link" onClick=${function () { props.onUpdate(c.id, { remove: true }); }}>×</button>
+              </div>`;
+            })}
+            <div class="em-soc-aud-row">
+              <input type="url" class="em-soc-in" placeholder="https://instagram.com/p/…" value=${a.url} onInput=${function (e) { var v = e.target.value; setA(function (o) { return Object.assign({}, o, { url: v }); }); }} />
+              <input type="text" class="em-soc-in em-soc-content-note" maxLength="300" placeholder="Note (optional)" value=${a.note} onInput=${function (e) { var v = e.target.value; setA(function (o) { return Object.assign({}, o, { note: v }); }); }} />
+              <button type="button" class="em-soc-btn" disabled=${!/^https?:\/\/\S+\.\S+/.test(a.url.trim())} onClick=${function () { Promise.resolve(props.onAdd({ url: a.url.trim(), note: a.note })).then(function () { setA({ url: '', note: '' }); }, function () {}); }}>Add link</button>
+            </div>
+          </div>`;
+    }
+
+    function SocInfPay(props) {
+        var m = props.m, cur = props.currency, pay = m.payments || { fee: 0, fees_paid: 0, fee_outstanding: 0, bonus_paid: 0, due: 0, items: [] };
+        var formState = useState(false); var form = formState[0], setForm = formState[1];
+        return html`
+          <div class="em-soc-inf-blk">
+            <span class="em-soc-lbl">Payments</span>
+            <div class="em-soc-inf-stats">
+              <div class="em-soc-stat"><b>${socMoney(cur, pay.fee)}</b><span>Fee agreed</span></div>
+              <div class="em-soc-stat"><b>${socMoney(cur, pay.fees_paid)}</b><span>Fee paid</span></div>
+              <div class=${'em-soc-stat' + (pay.fee_outstanding > 0 ? ' is-warn' : '')}><b>${socMoney(cur, pay.fee_outstanding)}</b><span>Fee still owed</span></div>
+              <div class="em-soc-stat"><b>${socMoney(cur, pay.bonus_paid)}</b><span>Bonuses paid</span></div>
+              <div class="em-soc-stat"><b>${socMoney(cur, (m.stats.commission || 0) - (m.stats.commission_paid || 0))}</b><span>Commission pending</span></div>
+            </div>
+            <p class="em-soc-hint">Commission is paid by the Sales Team after each order's waiting period. Record fees and bonuses you pay yourself here.</p>
+            ${(pay.items || []).map(function (p) { return html`<${SocPayItem} key=${p.id} p=${p} currency=${cur} onUpdate=${props.onPayUpdate} />`; })}
+            ${form ? html`<${SocPayForm} currency=${cur} amount=${pay.fee_outstanding > 0 ? pay.fee_outstanding : ''}
+                onCancel=${function () { setForm(false); }}
+                onSubmit=${function (body) { return Promise.resolve(props.onPay(body)).then(function () { setForm(false); }); }} />`
+              : html`<div class="em-soc-aud-row"><button type="button" class="em-soc-btn" onClick=${function () { setForm(true); }}>＋ Record a payment</button></div>`}
+          </div>`;
+    }
+
+    function SocInfRecruiting(props) {
+        var cur = props.currency;
+        var dState = useState({ loading: true, data: null, err: '' }); var d = dState[0], setD = dState[1];
+        var selState = useState(null); var sel = selState[0], setSel = selState[1];
+        var qState = useState(''); var q = qState[0], setQ = qState[1];
+        var pickState = useState({}); var pick = pickState[0], setPick = pickState[1];
+        var msgState = useState(null); var msg = msgState[0], setMsg = msgState[1];
+        var outState = useState(''); var outCamp = outState[0], setOutCamp = outState[1];
+        var copiedState = useState(''); var copied = copiedState[0], setCopied = copiedState[1];
+        function load() {
+            socGet('influencers/recruiting').then(function (r) { setD({ loading: false, data: r, err: '' }); setSel(r.chosen || []); })
+                .catch(function (e) { setD({ loading: false, data: null, err: cleanError(e) }); });
+        }
+        useEffect(function () { load(); }, []);
+        var camps = (props.campaigns || []).filter(function (c) { return c.status !== 'ended'; });
+        var r = d.data;
+        function savePostings() {
+            setMsg(null);
+            socPost('influencers/recruiting', { postings: sel || [] }).then(function (x) { setD({ loading: false, data: x, err: '' }); setSel(x.chosen || []); setMsg({ ok: true, text: 'Recruiting postings saved.' }); })
+                .catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        function addTo(a) {
+            var cid = pick[a.id] || (camps[0] && camps[0].id);
+            if (!cid) { setMsg({ ok: false, text: 'Create a campaign first.' }); return; }
+            setMsg(null);
+            socPost('influencers/campaigns/' + cid + '/members', { application_id: a.id }).then(function () {
+                setMsg({ ok: true, text: a.name + ' added. Open the campaign to onboard them.' }); load(); if (props.onChanged) props.onChanged();
+            }).catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        var chosenPost = r ? (r.postings || []).filter(function (p) { return p.chosen; })[0] : null;
+        var oc = camps.filter(function (c) { return String(c.id) === String(outCamp); })[0] || camps[0];
+        var outreach = 'Hi! I love your content and think your audience would like ' + (oc && oc.offer ? oc.offer : 'what we make') + '. '
+            + 'We run a creator programme: you get your own store code for your followers, a tracked link, and commission on every sale'
+            + (oc && oc.name ? ' (campaign: ' + oc.name + ')' : '') + '. '
+            + (chosenPost && chosenPost.url ? 'You can apply here: ' + chosenPost.url : 'Reply here if you’d like the details.');
+        var apps = r ? (r.applicants || []).filter(function (a) { var s = q.trim().toLowerCase(); return !s || (a.name + ' ' + a.username + ' ' + a.posting).toLowerCase().indexOf(s) >= 0; }) : [];
+        return html`
+          <div class="em-soc-infpage">
+            <div class="em-soc-infpage-head">
+              <div><h3>Recruiting</h3><p>Find creators, invite them to apply, and add applicants to a campaign in one click.</p></div>
+            </div>
+            ${msg && html`<p class=${'em-soc-note ' + (msg.ok ? 'is-ok' : 'is-err')}>${msg.text}</p>`}
+            ${d.loading && html`<div class="em-msgr-empty-sm">Loading…</div>`}
+            ${d.err && html`<div class="em-msgr-empty-sm em-chat-err">${d.err}</div>`}
+            ${r && !r.available && html`<div class="em-msgr-empty-sm">Talk Flows applications aren't available on this site. You can still add prospects by handle inside a campaign.</div>`}
+            ${r && r.available && html`
+              <section class="em-soc-sec">
+                <h4>1 · Invite creators</h4>
+                <p class="em-soc-hint">Send this in a DM or email to a creator you'd like to work with. When they reply, add them to a campaign as a prospect by handle; when they apply, they show up below.</p>
+                ${camps.length > 1 && html`<label class="em-soc-inf-blk"><span class="em-soc-lbl">Campaign</span><select class="em-soc-in" value=${oc ? String(oc.id) : ''} onChange=${function (e) { setOutCamp(e.target.value); }}>
+                  ${camps.map(function (c) { return html`<option key=${c.id} value=${String(c.id)}>${c.name}</option>`; })}</select></label>`}
+                <textarea class="em-soc-in" rows="4" readOnly value=${outreach}></textarea>
+                <div class="em-soc-aud-row">
+                  <button type="button" class="em-soc-btn" onClick=${function () { socCopy(outreach, function () { setCopied('out'); setTimeout(function () { setCopied(''); }, 1500); }); }}>${copied === 'out' ? 'Copied' : 'Copy message'}</button>
+                  ${chosenPost && chosenPost.url && html`<button type="button" class="em-soc-btn" onClick=${function () { socCopy(chosenPost.url, function () { setCopied('url'); setTimeout(function () { setCopied(''); }, 1500); }); }}>${copied === 'url' ? 'Link copied' : 'Copy application link'}</button>`}
+                </div>
+              </section>
+              <section class="em-soc-sec">
+                <h4>2 · Applications that count as influencer recruiting</h4>
+                ${(r.postings || []).length === 0 && html`<div class="em-msgr-empty-sm">No postings yet. Create an "Influencer" posting in <a href=${r.talk_flows_url}>Talk Flows › Applications</a>: applying creates the person's gend.me account, so they can get a code right away.</div>`}
+                <div class="em-soc-choices">
+                  ${(r.postings || []).map(function (p) {
+                    var on = (sel || []).indexOf(p.id) >= 0;
+                    return html`<button type="button" key=${p.id} class=${'em-msgr-pill' + (on ? ' is-active' : '')} aria-pressed=${on ? 'true' : 'false'}
+                      onClick=${function () { setSel(on ? sel.filter(function (x) { return x !== p.id; }) : (sel || []).concat([p.id])); }}>${p.title}${p.status !== 'open' ? ' (' + p.status + ')' : ''}${p.applicants !== null ? html` <small>${p.applicants}</small>` : null}</button>`;
+                  })}
+                </div>
+                ${(r.postings || []).length > 0 && r.can_view && html`<div class="em-soc-aud-row"><button type="button" class="em-soc-btn" onClick=${savePostings}>Save choice</button><a class="em-soc-results-link" href=${r.talk_flows_url}>Open Talk Flows › Applications ↗</a></div>`}
+              </section>
+              <section class="em-soc-sec">
+                <h4>3 · Applicants</h4>
+                ${!r.can_view && html`<div class="em-msgr-empty-sm">Only people who manage Talk Flows applications can see applicants.</div>`}
+                ${r.can_view && (r.chosen || []).length === 0 && html`<div class="em-msgr-empty-sm">Choose at least one posting above to see its applicants here.</div>`}
+                ${r.can_view && (r.applicants || []).length > 0 && html`<input type="search" class="em-soc-in" placeholder="Search applicants…" value=${q} onInput=${function (e) { setQ(e.target.value); }} />`}
+                ${r.can_view && (r.chosen || []).length > 0 && apps.length === 0 && html`<div class="em-msgr-empty-sm">${q ? 'Nobody matches.' : 'No applicants yet.'}</div>`}
+                <div class="em-soc-applist">
+                  ${apps.map(function (a) {
+                    return html`<div key=${a.id} class=${'em-soc-app' + (a.rejected ? ' is-rejected' : '')}>
+                      ${a.avatar ? html`<img class="em-msgr-ava" src=${a.avatar} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${a.name.charAt(0).toUpperCase()}</span>`}
+                      <span class="em-soc-inf-id"><b>${a.name}</b><small>${[a.username ? '@' + a.username : 'No account yet', a.posting, a.step, a.applied ? 'applied ' + socDay(a.applied) : '', a.rejected ? 'rejected' : ''].filter(Boolean).join(' · ')}</small></span>
+                      ${a.campaigns.map(function (c) { return html`<span key=${c.campaign_id} class="em-soc-chip is-good" title=${'Stage: ' + socLabel(SOC_STAGES, c.stage)}>${c.campaign}</span>`; })}
+                      ${a.user_id && camps.length > 0 ? html`<span class="em-soc-app-add">
+                          ${camps.length > 1 && html`<select class="em-soc-in" aria-label="Campaign" value=${String(pick[a.id] || camps[0].id)} onChange=${function (e) { var v = e.target.value; setPick(function (o) { var n = Object.assign({}, o); n[a.id] = v; return n; }); }}>
+                            ${camps.map(function (c) { return html`<option key=${c.id} value=${String(c.id)}>${c.name}</option>`; })}</select>`}
+                          <button type="button" class="em-soc-btn is-primary" onClick=${function () { addTo(a); }}>Add to ${camps.length > 1 ? 'campaign' : camps[0].name}</button></span>`
+                        : html`<span class="em-soc-note">${a.user_id ? 'Create a campaign first' : 'Waiting for their account'}</span>`}
+                    </div>`;
+                  })}
+                </div>
+              </section>`}
+          </div>`;
+    }
+
+    function SocInfPerformance(props) {
+        var cur = props.currency;
+        var dState = useState({ loading: true, items: [], err: '' }); var d = dState[0], setD = dState[1];
+        var sortState = useState('revenue'); var sort = sortState[0], setSort = sortState[1];
+        var campState = useState(''); var camp = campState[0], setCamp = campState[1];
+        useEffect(function () {
+            socGet('influencers/performance').then(function (r) { setD({ loading: false, items: r.items || [], err: '' }); })
+                .catch(function (e) { setD({ loading: false, items: [], err: cleanError(e) }); });
+        }, []);
+        var items = d.items.filter(function (x) { return !camp || String(x.campaign_id) === String(camp); }).slice().sort(function (a, b) {
+            if (sort === 'name') return a.name.localeCompare(b.name);
+            return (Number(b[sort]) || 0) - (Number(a[sort]) || 0);
+        });
+        var t = items.reduce(function (s, x) { ['orders', 'revenue', 'commission', 'fees', 'cost', 'code_uses', 'posts'].forEach(function (k) { s[k] += Number(x[k]) || 0; }); return s; },
+            { orders: 0, revenue: 0, commission: 0, fees: 0, cost: 0, code_uses: 0, posts: 0 });
+        var cols = [['name', 'Influencer'], ['orders', 'Orders'], ['revenue', 'Revenue'], ['commission', 'Commission'], ['fees', 'Fees'], ['cost', 'Total cost'], ['roi', 'Return'], ['code_uses', 'Code uses'], ['posts', 'Posts']];
+        function exportCsv() {
+            socCsv('influencer-performance.csv', ['Influencer', 'Campaign', 'Stage', 'Orders', 'Revenue', 'Discount given', 'Commission', 'Fees and bonuses', 'Total cost', 'Return (revenue per 1 spent)', 'Code uses', 'Posts'],
+                items.map(function (x) { return [x.name, x.campaign, socLabel(SOC_STAGES, x.stage), x.orders, x.revenue, x.discount, x.commission, x.fees, x.cost, x.roi === null ? '' : x.roi, x.code_uses, x.posts]; }));
+        }
+        return html`
+          <div class="em-soc-infpage">
+            <div class="em-soc-infpage-head">
+              <div><h3>Performance</h3><p>Every influencer across your campaigns: what they sold and what they cost. Return = revenue for each ${cur}1 spent on commission, fees and discounts.</p></div>
+              <div class="em-soc-aud-row">
+                <select class="em-soc-in" aria-label="Campaign" value=${camp} onChange=${function (e) { setCamp(e.target.value); }}>
+                  <option value="">All campaigns</option>
+                  ${(props.campaigns || []).map(function (c) { return html`<option key=${c.id} value=${String(c.id)}>${c.name}</option>`; })}
+                </select>
+                <button type="button" class="em-soc-btn" disabled=${!items.length} onClick=${exportCsv}>Export CSV</button>
+              </div>
+            </div>
+            <div class="em-soc-stats">
+              <${SocAutoStat} n=${items.length} label="Influencers" /><${SocAutoStat} n=${t.orders} label="Orders" />
+              <${SocAutoStat} n=${socMoney(cur, t.revenue)} label="Revenue" /><${SocAutoStat} n=${socMoney(cur, t.cost)} label="Total cost" />
+              <${SocAutoStat} n=${t.cost > 0 ? (t.revenue / t.cost).toFixed(1) + '×' : '—'} label="Return" /><${SocAutoStat} n=${t.posts} label="Posts live" />
+            </div>
+            ${d.loading && html`<div class="em-msgr-empty-sm">Loading…</div>`}
+            ${d.err && html`<div class="em-msgr-empty-sm em-chat-err">${d.err}</div>`}
+            ${!d.loading && !d.err && items.length === 0 && html`<div class="em-msgr-empty-sm">No influencers yet. Add some to a campaign to see their results here.</div>`}
+            ${items.length > 0 && html`
+              <div class="em-soc-tblwrap"><table class="em-soc-tbl">
+                <thead><tr>${cols.map(function (c) {
+                  return html`<th key=${c[0]} scope="col" aria-sort=${sort === c[0] ? (c[0] === 'name' ? 'ascending' : 'descending') : 'none'}>
+                    <button type="button" class=${sort === c[0] ? 'is-on' : ''} onClick=${function () { setSort(c[0]); }}>${c[1]}</button></th>`;
+                })}</tr></thead>
+                <tbody>${items.map(function (x) {
+                  return html`<tr key=${x.member_id}>
+                    <th scope="row"><span class="em-soc-tbl-who">${x.avatar ? html`<img class="em-msgr-ava" src=${x.avatar} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${x.name.replace('@', '').charAt(0).toUpperCase()}</span>`}
+                      <span><b>${x.name}</b><small>${x.campaign} · ${socLabel(SOC_STAGES, x.stage)}</small></span></span></th>
+                    <td>${x.orders}</td><td>${socMoney(cur, x.revenue)}</td><td>${socMoney(cur, x.commission)}</td><td>${socMoney(cur, x.fees)}</td>
+                    <td>${socMoney(cur, x.cost)}</td><td>${x.roi === null ? '—' : x.roi + '×'}</td><td>${x.code_uses}</td><td>${x.posts}</td>
+                  </tr>`;
+                })}</tbody>
+              </table></div>`}
+          </div>`;
+    }
+
+    function SocInfPayments(props) {
+        var cur = props.currency;
+        var dState = useState({ loading: true, data: null, err: '' }); var d = dState[0], setD = dState[1];
+        var campState = useState(''); var camp = campState[0], setCamp = campState[1];
+        var openState = useState(0); var openRow = openState[0], setOpenRow = openState[1];
+        var msgState = useState(null); var msg = msgState[0], setMsg = msgState[1];
+        var showState = useState('owed'); var show = showState[0], setShow = showState[1];
+        function load() {
+            socGet('influencers/payments' + (camp ? '?campaign=' + encodeURIComponent(camp) : '')).then(function (r) { setD({ loading: false, data: r, err: '' }); })
+                .catch(function (e) { setD({ loading: false, data: null, err: cleanError(e) }); });
+        }
+        useEffect(function () { load(); }, [camp]);
+        function pay(memberId, body) {
+            setMsg(null);
+            return socPost('influencers/members/' + memberId + '/payments', body).then(function () { setOpenRow(0); setMsg({ ok: true, text: 'Payment recorded.' }); load(); if (props.onChanged) props.onChanged(); })
+                .catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); throw e; });
+        }
+        function upd(pid, body) {
+            setMsg(null);
+            return socPost('influencers/payments/' + pid, body).then(function () { load(); if (props.onChanged) props.onChanged(); })
+                .catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        var r = d.data, t = r ? r.totals : null;
+        var rows = r ? r.rows.filter(function (x) {
+            if (show === 'owed') return x.fee_outstanding > 0 || x.due > 0 || x.commission_pending > 0;
+            return true;
+        }) : [];
+        function exportCsv() {
+            socCsv('influencer-payments.csv', ['Date', 'Payee', 'Campaign ID', 'Type', 'Amount', 'Status', 'Method', 'Reference', 'Note'],
+                (r.ledger || []).map(function (p) { return [p.status === 'paid' ? p.paid_at : (p.due_date || p.created_at.slice(0, 10)), p.payee, p.campaign_id, socLabel(SOC_PAY_KINDS, p.kind), p.amount, p.status, socLabel(SOC_PAY_METHODS, p.method), p.reference, p.note]; }));
+        }
+        return html`
+          <div class="em-soc-infpage">
+            <div class="em-soc-infpage-head">
+              <div><h3>Payments</h3><p>What each influencer was promised and what they've been paid. Commission is paid by the Sales Team after each order's waiting period; flat fees and bonuses you pay yourself are recorded here.</p></div>
+              <div class="em-soc-aud-row">
+                <select class="em-soc-in" aria-label="Campaign" value=${camp} onChange=${function (e) { setCamp(e.target.value); }}>
+                  <option value="">All campaigns</option>
+                  ${(props.campaigns || []).map(function (c) { return html`<option key=${c.id} value=${String(c.id)}>${c.name}</option>`; })}
+                </select>
+                <button type="button" class="em-soc-btn" disabled=${!r || !(r.ledger || []).length} onClick=${exportCsv}>Export ledger</button>
+              </div>
+            </div>
+            ${msg && html`<p class=${'em-soc-note ' + (msg.ok ? 'is-ok' : 'is-err')}>${msg.text}</p>`}
+            ${t && html`<div class="em-soc-stats">
+              <${SocAutoStat} n=${socMoney(cur, t.fees)} label="Fees agreed" /><${SocAutoStat} n=${socMoney(cur, t.fees_paid)} label="Fees paid" />
+              <${SocAutoStat} n=${socMoney(cur, t.fee_outstanding)} label="Fees owed" /><${SocAutoStat} n=${socMoney(cur, t.bonus_paid)} label="Bonuses paid" />
+              <${SocAutoStat} n=${socMoney(cur, t.commission_paid)} label="Commission paid" /><${SocAutoStat} n=${socMoney(cur, t.commission_pending)} label="Commission pending" />
+            </div>`}
+            ${d.loading && html`<div class="em-msgr-empty-sm">Loading…</div>`}
+            ${d.err && html`<div class="em-msgr-empty-sm em-chat-err">${d.err}</div>`}
+            ${r && html`
+              <div class="em-msgr-pills" role="tablist" aria-label="Show">
+                <button type="button" role="tab" aria-selected=${show === 'owed' ? 'true' : 'false'} class=${'em-msgr-pill' + (show === 'owed' ? ' is-active' : '')} onClick=${function () { setShow('owed'); }}>Owed or pending</button>
+                <button type="button" role="tab" aria-selected=${show === 'all' ? 'true' : 'false'} class=${'em-msgr-pill' + (show === 'all' ? ' is-active' : '')} onClick=${function () { setShow('all'); }}>Everyone</button>
+              </div>
+              ${rows.length === 0 && html`<div class="em-msgr-empty-sm">${show === 'owed' ? 'Nothing owed right now.' : 'No influencers yet.'}</div>`}
+              <div class="em-soc-payrows">${rows.map(function (x) {
+                var open = openRow === x.member_id;
+                return html`<div key=${x.member_id} class=${'em-soc-inf-row' + (open ? ' is-open' : '')}>
+                  <div class="em-soc-inf-main">
+                    ${x.avatar ? html`<img class="em-msgr-ava" src=${x.avatar} alt="" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${x.name.replace('@', '').charAt(0).toUpperCase()}</span>`}
+                    <span class="em-soc-inf-id"><b>${x.name}</b><small>${x.campaign} · ${socLabel(SOC_STAGES, x.stage)}</small></span>
+                    <span class="em-soc-inf-nums">Fee <b>${socMoney(cur, x.fees_paid)}</b> of <b>${socMoney(cur, x.fee)}</b>${x.fee_outstanding > 0 ? html` · <b class="is-warn">${socMoney(cur, x.fee_outstanding)} owed</b>` : null}${x.due > 0 ? html` · <span title="Recorded as owed, not paid yet">${socMoney(cur, x.due)} scheduled</span>` : null} · commission <b>${socMoney(cur, x.commission_paid)}</b> paid, <b>${socMoney(cur, x.commission_pending)}</b> pending</span>
+                    <button type="button" class="em-soc-btn" aria-expanded=${open ? 'true' : 'false'} onClick=${function () { setOpenRow(open ? 0 : x.member_id); }}>${open ? 'Close' : 'Record payment'}</button>
+                  </div>
+                  ${open && html`<div class="em-soc-inf-more"><${SocPayForm} currency=${cur} amount=${x.fee_outstanding > 0 ? x.fee_outstanding : ''}
+                    onCancel=${function () { setOpenRow(0); }} onSubmit=${function (body) { return pay(x.member_id, body); }} /></div>`}
+                </div>`;
+              })}</div>
+              <section class="em-soc-sec">
+                <h4>Ledger</h4>
+                ${(r.ledger || []).length === 0 && html`<div class="em-msgr-empty-sm">No payments recorded yet.</div>`}
+                ${(r.ledger || []).map(function (p) { return html`<${SocPayItem} key=${p.id} p=${p} currency=${cur} showPayee=${true} onUpdate=${upd} />`; })}
+              </section>`}
+          </div>`;
+    }
+
+    function SocInfluencersView(props) {
+        var dState = useState({ loading: true, items: [], programs: [], currency: '$', err: '' }); var d = dState[0], setD = dState[1];
+        var editState = useState(null); var edit = editState[0], setEdit = editState[1];
+        var ekState = useState(0); var editKey = ekState[0], setEditKey = ekState[1];
+        var MODES = [['campaigns', 'Campaigns'], ['recruiting', 'Recruiting'], ['performance', 'Performance'], ['payments', 'Payments']];
+        var modeState = useState(function () { var v = ''; try { v = sessionStorage.getItem('emSocInfMode.' + (SOC_OPTS.key || '') + cfg.currentUserId) || ''; } catch (e) {} return MODES.some(function (x) { return x[0] === v; }) ? v : 'campaigns'; });
+        var mode = modeState[0], setModeRaw = modeState[1];
+        function setMode(v) { setModeRaw(v); try { sessionStorage.setItem('emSocInfMode.' + (SOC_OPTS.key || '') + cfg.currentUserId, v); } catch (e) {} }
+        function load() {
+            socGet('influencers').then(function (r) { setD({ loading: false, items: r.items || [], programs: r.programs || [], currency: r.currency || '$', err: '' }); })
+                .catch(function (e) { setD({ loading: false, items: [], programs: [], currency: '$', err: cleanError(e) }); });
+        }
+        useEffect(function () { load(); }, []);
+        function open(x) { setEditKey(Date.now()); setEdit(x); }
+        var shown = d.items.filter(function (x) { return !props.account || !x.account_id || String(x.account_id) === String(props.account); });
+        var nav = html`<div class="em-soc-infnav" role="tablist" aria-label="Influencer tools">
+          ${MODES.map(function (x) {
+            return html`<button type="button" key=${x[0]} role="tab" aria-selected=${mode === x[0] ? 'true' : 'false'} class=${'em-soc-view' + (mode === x[0] ? ' is-active' : '')} onClick=${function () { setMode(x[0]); }}>${x[1]}</button>`;
+          })}
+        </div>`;
+        if (mode !== 'campaigns') {
+            var page = mode === 'recruiting' ? html`<${SocInfRecruiting} campaigns=${d.items} currency=${d.currency} onChanged=${load} />`
+                : (mode === 'performance' ? html`<${SocInfPerformance} campaigns=${d.items} currency=${d.currency} />`
+                : html`<${SocInfPayments} campaigns=${d.items} currency=${d.currency} onChanged=${load} />`);
+            return html`<div class="em-soc-infwrap">${props.views && html`<div class="em-soc-infwrap-top">${props.views}</div>`}${nav}<div class="em-soc-infpage-scroll">${page}</div></div>`;
+        }
+        return html`
+          <div class="em-soc-infwrap">${nav}
+          <div class=${'em-msgr em-msgr--socials' + (edit ? ' has-active' : '')}>
+            <aside class="em-msgr-side">
+              ${props.switcher}
+              <div class="em-msgr-scroll">
+                <div class="em-msgr-side-head"><button type="button" class="em-soc-btn is-primary em-soc-new" onClick=${function () { open(socCampBlank(props.accounts, props.account)); }}>＋ New campaign</button></div>
+                <div class="em-msgr-list">
+                  ${d.loading && html`<div class="em-msgr-empty-sm">Loading campaigns…</div>`}
+                  ${d.err && html`<div class="em-msgr-empty-sm em-chat-err">${d.err}</div>`}
+                  ${!d.loading && !d.err && shown.length === 0 && html`<div class="em-msgr-empty-sm">No campaigns yet. Create one, add influencers, and give each their own store code and tracked link.</div>`}
+                  ${shown.map(function (x) {
+                    return html`<button type="button" key=${x.id} class=${'em-soc-auto-card' + (edit && edit.id === x.id ? ' is-active' : '')} onClick=${function () { open(x); }}>
+                      <span class="em-soc-auto-card-top">${x.account && html`<${SocPlatBadge} platform=${x.account.platform} />`}<b>${x.name}</b>
+                        <span class=${'em-soc-chip' + (x.status === 'active' ? ' is-good' : '')}>${x.status === 'active' ? 'Active' : (x.status === 'ended' ? 'Ended' : 'Draft')}</span></span>
+                      <span class="em-soc-auto-sum">${x.totals.influencers} influencer${x.totals.influencers === 1 ? '' : 's'} · ${x.totals.orders} orders · ${socMoney(d.currency, x.totals.revenue)}</span>
+                    </button>`;
+                  })}
+                </div>
+              </div>
+            </aside>
+            <section class="em-msgr-main">
+              ${edit ? html`<${SocCampaignEditor} key=${'inf-' + editKey} item=${edit} accounts=${props.accounts} programs=${d.programs} currency=${d.currency}
+                  onBack=${function () { setEdit(null); }}
+                  onSaved=${function (r) { load(); if (r && r.id && !edit.id) setEdit(r); }}
+                  onDeleted=${function () { setEdit(null); load(); }} />`
+                : html`<div class="em-msgr-empty">
+                  <div class="em-msgr-empty-orb">${emIco('users')}</div>
+                  <h3>Influencer campaigns</h3>
+                  <p>Recruit creators, give each their own store code and tracked link, onboard them, approve their content, and see the orders, revenue, commission and payments each one brings in.</p>
+                </div>`}
+            </section>
+          </div></div>`;
+    }
+
+    function SocialsPane(props) {
+        var accState = useState(null); var accounts = accState[0], setAccounts = accState[1];
+        var accErrState = useState(''); var accErr = accErrState[0], setAccErr = accErrState[1];
+        var selState = useState(function () {
+            if (props.account) return String(props.account);
+            try { return sessionStorage.getItem('emSocSel.' + (SOC_OPTS.key || '') + cfg.currentUserId) || ''; } catch (e) { return ''; }
+        });
+        var acct = selState[0], setAcctRaw = selState[1];
+        var filterState = useState('all'); var filter = filterState[0], setFilter = filterState[1];
+        var qState = useState(''); var q = qState[0], setQ = qState[1];
+        var listState = useState({ loading: true, items: [], err: '' }); var list = listState[0], setList = listState[1];
+        var activeState = useState(function () { var id = Number(window.EM_SOCIAL_OPEN_THREAD || 0); window.EM_SOCIAL_OPEN_THREAD = 0; return id || null; });
+        var active = activeState[0], setActive = activeState[1];
+        var setupState = useState(false); var setup = setupState[0], setSetup = setupState[1];
+        var VIEWS = props.views || [['messages', 'Messages'], ['automations', 'Automations'], ['audiences', 'Audiences'], ['influencers', 'Influencers']];
+        var viewIds = VIEWS.map(function (v) { return v[0]; });
+        var viewState = useState(function () { var v = ''; try { v = sessionStorage.getItem('emSocView.' + (SOC_OPTS.key || '') + cfg.currentUserId) || ''; } catch (e) {} return viewIds.indexOf(v) >= 0 ? v : viewIds[0]; });
+        var socView = viewState[0], setSocViewRaw = viewState[1];
+        function setSocView(v) { setSocViewRaw(v); try { sessionStorage.setItem('emSocView.' + (SOC_OPTS.key || '') + cfg.currentUserId, v); } catch (e) {} }
+        useEffect(function () { if ((window.EM_SOCIAL_OPEN_THREAD || active) && viewIds.indexOf('messages') >= 0) setSocViewRaw('messages'); }, []);
+        useEffect(function () {
+            if (props.account && String(props.account) !== String(acct)) {
+                setAcctRaw(String(props.account));
+                setActive(null);
+            }
+        }, [props.account]);
+        var hdSlotState = useState(null); var hdSlot = hdSlotState[0], setHdSlot = hdSlotState[1];
+        useEffect(function () { if (!props.lockAccount) setHdSlot(document.querySelector('.em-chat-panel .em-chat-panel-hdslot')); }, [props.lockAccount]);
+        function setAcct(v) {
+            setAcctRaw(v); setActive(null);
+            if (!props.lockAccount) {
+                try { sessionStorage.setItem('emSocSel.' + (SOC_OPTS.key || '') + cfg.currentUserId, v || ''); } catch (e) {}
+            }
+        }
+        function loadAccounts() {
+            return socGet('accounts').then(function (d) { setAccounts((d && d.items) || []); setAccErr(''); })
+                .catch(function (e) { setAccounts([]); setAccErr(cleanError(e)); });
+        }
+        function loadList(quiet) {
+            if (!quiet) setList(function (c) { return { loading: true, items: c.items, err: '' }; });
+            var qs = '?filter=' + encodeURIComponent(filter) + (acct ? '&account=' + encodeURIComponent(acct) : '') + (q.trim() ? '&search=' + encodeURIComponent(q.trim()) : '');
+            return socGet('threads' + qs).then(function (d) { setList({ loading: false, items: (d && d.items) || [], err: '' }); })
+                .catch(function (e) { setList({ loading: false, items: [], err: cleanError(e) }); });
+        }
+        useEffect(function () { loadAccounts(); }, []);
+        var lockedAcc = (props.lockAccount && accounts) ? (accounts.filter(function (a) { return String(a.id) === String(acct); })[0] || null) : null;
+        var onCount = props.lockAccount ? (lockedAcc && lockedAcc.inbox_on ? 1 : 0) : (accounts ? accounts.filter(function (a) { return a.inbox_on; }).length : 0);
+        useEffect(function () {
+            if (!onCount) return;
+            var h = setTimeout(function () { loadList(false); }, q ? 300 : 0);
+            return function () { clearTimeout(h); };
+        }, [filter, acct, q, onCount]);
+        useEffect(function () {
+            if (!onCount) return;
+            var h = setInterval(function () { if (document.visibilityState === 'visible') { loadList(true); loadAccounts(); } }, 30000);
+            return function () { clearInterval(h); };
+        }, [filter, acct, q, onCount]);
+        function refreshAll() { loadAccounts(); loadList(true); if (props.onChanged) props.onChanged(); }
+
+        var switcher = VIEWS.length < 2 ? null : html`<div class=${'em-soc-views' + (props.topViews ? ' em-soc-views--top' : '')} role="tablist" aria-label="Socials view">
+          ${VIEWS.map(function (v) {
+            return html`<button type="button" key=${v[0]} role="tab" aria-selected=${socView === v[0] ? 'true' : 'false'}
+              class=${'em-soc-view' + (socView === v[0] ? ' is-active' : '')} onClick=${function () { setSocView(v[0]); }}>${v[1]}</button>`;
+          })}
+        </div>`;
+        var sideSwitcher = props.topViews ? null : switcher;
+        var wrapTop = function (content) {
+            return props.topViews
+                ? html`<div class="em-soc-topviews">${switcher}<div class="em-soc-topviews-body">${content}</div></div>`
+                : content;
+        };
+        var safeAccounts = accounts || [];
+        var picker = props.lockAccount ? null : html`<${SocialAccountPicker} items=${safeAccounts} value=${acct} onChange=${setAcct} onManage=${function () { setSetup(true); }} />`;
+        var inHeader = !props.lockAccount && !!(hdSlot && createPortal && window.innerWidth >= 720);
+        var sideHead = (!inHeader && picker) || sideSwitcher ? html`<div>${!inHeader && picker}${sideSwitcher}</div>` : null;
+        var FILTERS = [['all', 'All'], ['dm', 'DMs'], ['comment', 'Comments'], ['unread', 'Unread'], ['done', 'Done']];
+
+        if (accounts === null) {
+            return wrapTop(html`<div class="em-msgr em-msgr--socials">
+              <aside class="em-msgr-side">${sideSwitcher}<div class="em-msgr-scroll"><div class="em-msgr-empty-sm">Loading social accounts…</div></div></aside>
+              <section class="em-msgr-main"><div class="em-msgr-empty-sm">Loading social accounts…</div></section>
+            </div>`);
+        }
+        if (accErr) {
+            return wrapTop(html`<div class="em-msgr em-msgr--socials">
+              <aside class="em-msgr-side">${sideSwitcher}<div class="em-msgr-scroll"><div class="em-msgr-empty-sm em-chat-err">${accErr}</div></div></aside>
+              <section class="em-msgr-main"><div class="em-msgr-empty-sm em-chat-err">${accErr}</div></section>
+            </div>`);
+        }
+        if (socView === 'influencers') {
+            return wrapTop(html`<div class="em-soc-autowrap">${inHeader && createPortal(picker, hdSlot)}<${SocInfluencersView} accounts=${safeAccounts} account=${acct}
+              switcher=${sideHead} views=${sideSwitcher} /></div>`);
+        }
+        if (socView === 'audiences') {
+            return wrapTop(html`<div class="em-soc-autowrap">${inHeader && createPortal(picker, hdSlot)}<${SocAudiencesView} accounts=${safeAccounts} account=${acct}
+              switcher=${sideHead} /></div>`);
+        }
+        if (socView === 'automations') {
+            return wrapTop(html`<div class="em-soc-autowrap">${inHeader && createPortal(picker, hdSlot)}<${SocAutomationsView} accounts=${safeAccounts} account=${acct}
+              switcher=${sideHead} /></div>`);
+        }
+        if (props.lockAccount && !lockedAcc) {
+            return wrapTop(html`
+              <div class="em-msgr em-msgr--socials">
+                <aside class="em-msgr-side">
+                  ${sideSwitcher}
+                  <div class="em-msgr-scroll">
+                    <div class="em-msgr-side-head em-msgr-side-head--search">
+                      <div class="em-msgr-search">
+                        <span class="em-msgr-search-ico">${emIco('search')}</span>
+                        <input type="search" placeholder="Search names, messages and posts…" disabled value="" />
+                      </div>
+                    </div>
+                    <div class="em-msgr-pills" role="tablist" aria-label="Filter">
+                      ${FILTERS.map(function (f) {
+                        return html`<button type="button" key=${f[0]} role="tab" aria-selected=${f[0] === 'all' ? 'true' : 'false'}
+                          class=${'em-msgr-pill' + (f[0] === 'all' ? ' is-active' : '')} disabled>${f[1]}</button>`;
+                      })}
+                    </div>
+                    <div class="em-msgr-list">
+                      <div class="em-msgr-empty-sm">Direct messages and comment inboxes are currently supported for connected Facebook Pages and Instagram accounts.</div>
+                    </div>
+                  </div>
+                </aside>
+                <section class="em-msgr-main">
+                  <div class="em-msgr-empty">
+                    <div class="em-msgr-empty-orb">${emIco('socials')}</div>
+                    <h3>Messages for this account</h3>
+                    <p>Direct messages and comment inboxes are currently supported for connected Facebook Pages and Instagram accounts.</p>
+                  </div>
+                </section>
+              </div>`);
+        }
+        if (setup || onCount === 0) {
+            if (props.lockAccount) {
+                return wrapTop(html`
+                  <div class="em-msgr em-msgr--socials">
+                    <aside class="em-msgr-side">
+                      ${sideSwitcher}
+                      <div class="em-msgr-scroll">
+                        <div class="em-msgr-side-head em-msgr-side-head--search">
+                          <div class="em-msgr-search">
+                            <span class="em-msgr-search-ico">${emIco('search')}</span>
+                            <input type="search" placeholder="Search names, messages and posts…" disabled value="" />
+                          </div>
+                        </div>
+                        <div class="em-msgr-pills" role="tablist" aria-label="Filter">
+                          ${FILTERS.map(function (f) {
+                            return html`<button type="button" key=${f[0]} role="tab" aria-selected=${f[0] === 'all' ? 'true' : 'false'}
+                              class=${'em-msgr-pill' + (f[0] === 'all' ? ' is-active' : '')} disabled>${f[1]}</button>`;
+                          })}
+                        </div>
+                        <div class="em-msgr-list">
+                          <div class="em-msgr-empty-sm">Turn on the inbox on the right to sync DMs and comments for this account.</div>
+                        </div>
+                      </div>
+                    </aside>
+                    <section class="em-msgr-main em-soc-setup-main">
+                      <${SocialsSetup} accounts=${lockedAcc ? [lockedAcc] : safeAccounts} canClose=${onCount > 0} onClose=${function () { setSetup(false); loadList(false); }} onChanged=${refreshAll} />
+                    </section>
+                  </div>`);
+            }
+            return wrapTop(html`<div class="em-msgr em-msgr--socials em-soc-setup-wrap"><section class="em-msgr-main em-soc-setup-main">
+              <${SocialsSetup} accounts=${safeAccounts} canClose=${onCount > 0} onClose=${function () { setSetup(false); loadList(false); }} onChanged=${refreshAll} />
+            </section></div>`);
+        }
+        var unreadN = list.items.reduce(function (n, t) { return n + (t.unread > 0 ? 1 : 0); }, 0);
+        return wrapTop(html`
+          <div class=${'em-msgr em-msgr--socials' + (active ? ' has-active' : '')}>
+            ${inHeader && createPortal(picker, hdSlot)}
+            <aside class="em-msgr-side">
+              ${!inHeader && picker}
+              ${sideSwitcher}
+              <div class="em-msgr-scroll">
+                <div class="em-msgr-side-head em-msgr-side-head--search">
+                  <div class="em-msgr-search">
+                    <span class="em-msgr-search-ico">${emIco('search')}</span>
+                    <input type="search" placeholder="Search names, messages and posts…" value=${q} onInput=${function (e) { setQ(e.target.value); }} />
+                  </div>
+                </div>
+                <div class="em-msgr-pills" role="tablist" aria-label="Filter">
+                  ${FILTERS.map(function (f) {
+                    return html`<button type="button" key=${f[0]} role="tab" aria-selected=${filter === f[0] ? 'true' : 'false'}
+                      class=${'em-msgr-pill' + (filter === f[0] ? ' is-active' : '')} onClick=${function () { setFilter(f[0]); setActive(null); }}>
+                      ${f[1]}${f[0] === 'all' && unreadN > 0 ? html`<span class="em-msgr-badge">${unreadN}</span>` : null}</button>`;
+                  })}
+                </div>
+                <div class="em-msgr-list">
+                  ${list.loading && list.items.length === 0 && html`<div class="em-msgr-empty-sm">Loading messages…</div>`}
+                  ${list.err && html`<div class="em-msgr-empty-sm em-chat-err">${list.err}</div>`}
+                  ${!list.loading && !list.err && list.items.length === 0 && html`<div class="em-msgr-empty-sm">${q ? 'Nothing matches.' : (filter === 'done' ? 'Nothing marked done yet.' : 'No messages or comments yet. New ones appear here as they arrive.')}</div>`}
+                  ${list.items.map(function (t, i) {
+                    var c = t.contact || {};
+                    var on = active === t.id;
+                    return html`
+                      <div key=${t.id} style=${{ '--em-i': Math.min(i, 12) }} class=${'em-msgr-conv em-soc-conv' + (t.unread > 0 ? ' is-unread' : '') + (on ? ' is-active' : '')}>
+                        <button type="button" class="em-msgr-conv-main" onClick=${function () { setActive(t.id); }}>
+                          <span class="em-msgr-ava-wrap em-soc-pick-face">
+                            ${c.avatar ? html`<img class="em-msgr-ava" src=${c.avatar} alt="" loading="lazy" />` : html`<span class="em-msgr-ava em-msgr-ava--blank">${socWho(c).replace('@', '').charAt(0).toUpperCase()}</span>`}
+                            <${SocPlatBadge} platform=${t.account.platform} />
+                          </span>
+                          <span class="em-msgr-conv-txt">
+                            <span class="em-msgr-conv-top">
+                              <span class="em-msgr-conv-name">${socWho(c)}${c.follows_you ? html`<span class="em-soc-follow" title="Follows you"></span>` : null}</span>
+                              <span class="em-msgr-conv-time">${emShortDate(t.last_at)}</span>
+                            </span>
+                            <span class="em-msgr-conv-bot">
+                              <span class="em-msgr-conv-prev">${t.kind === 'comment' ? html`<span class="em-soc-kind">Comment</span>` : null}${emDecode(t.excerpt) || 'No text'}</span>
+                              ${t.unread > 0 && html`<span class="em-msgr-badge">${t.unread}</span>`}
+                            </span>
+                            ${!acct && html`<span class="em-soc-via">${t.account.name}</span>`}
+                          </span>
+                        </button>
+                      </div>`;
+                  })}
+                </div>
+              </div>
+            </aside>
+            <section class="em-msgr-main">
+              ${active ? html`<${SocialThreadPane} key=${'soc-' + active} id=${active}
+                  onBack=${function () { setActive(null); loadList(true); }}
+                  onRead=${function () { loadList(true); loadAccounts(); if (props.onChanged) props.onChanged(); }}
+                  onChanged=${function () { loadList(true); loadAccounts(); if (props.onChanged) props.onChanged(); }} />`
+                : html`
+                <div class="em-msgr-empty">
+                  <div class="em-msgr-empty-orb">${emIco('socials')}</div>
+                  <h3>Your social messages</h3>
+                  <p>Direct messages and comments from your Instagram and Facebook accounts. Pick one on the left to reply.</p>
+                </div>`}
+            </section>
+          </div>`);
+    }
+
+
+    // Results strip (2026-12-01): visits from the web app's own GA4 (utm tags on posts, DMs and influencer links) + store orders.
+    function SocResults(props) {
+        var daysState = useState(30); var days = daysState[0], setDays = daysState[1];
+        var dState = useState({ loading: true, data: null, err: '' }); var d = dState[0], setD = dState[1];
+        var openState = useState(false); var open = openState[0], setOpen = openState[1];
+        useEffect(function () {
+            setD(function (c) { return { loading: true, data: c.data, err: '' }; });
+            socGet('results?tab=' + encodeURIComponent(props.tab) + '&days=' + days).then(function (r) { setD({ loading: false, data: r, err: '' }); })
+                .catch(function (e) { setD({ loading: false, data: null, err: cleanError(e) }); });
+        }, [props.tab, days]);
+        var r = d.data, ga = r && r.ga, st = r && r.store, cur = (st && st.currency) || '$';
+        function money(n) { n = Number(n) || 0; var w = Math.round(n * 100) % 100 === 0; return cur + n.toLocaleString(undefined, { minimumFractionDigits: w ? 0 : 2, maximumFractionDigits: 2 }); }
+        var title = { posts: 'Visits from your social posts', messages: 'Visits from DMs and automations', influencers: 'Visits and sales from influencers' }[props.tab] || 'Results';
+        return html`
+          <section class="em-soc-results" aria-label=${title}>
+            <div class="em-soc-results-head">
+              <b>${title}</b>
+              <span class="em-msgr-pills">${[7, 30, 90].map(function (n) {
+                return html`<button type="button" key=${n} class=${'em-msgr-pill' + (days === n ? ' is-active' : '')} onClick=${function () { setDays(n); }}>${n} days</button>`;
+              })}</span>
+            </div>
+            ${d.err && html`<p class="em-soc-note is-err">${d.err}</p>`}
+            ${r && html`
+              <div key="tiles" class="em-soc-stats em-soc-results-tiles">
+                <div class="em-soc-stat"><b>${ga && ga.connected ? (ga.totals.sessions || 0).toLocaleString() : '—'}</b><span>Visits</span></div>
+                <div class="em-soc-stat"><b>${ga && ga.connected ? (ga.totals.engaged || 0).toLocaleString() : '—'}</b><span>Engaged visits</span></div>
+                <div class="em-soc-stat"><b>${ga && ga.connected ? (ga.totals.key_events || 0).toLocaleString() : '—'}</b><span>Key events</span></div>
+                <div class="em-soc-stat"><b>${st ? st.orders : 0}</b><span>Orders</span></div>
+                <div class="em-soc-stat"><b>${money(st ? st.revenue : 0)}</b><span>Store revenue</span></div>
+              </div>
+              ${ga && !ga.connected && html`<p key="nc" class="em-soc-hint">Connect Google Analytics in <a href=${r.analytics_url || '#'}>Marketing → Analytics</a> to see visits and key events here. Orders come from your store either way.</p>`}
+              ${ga && ga.error && html`<p key="gerr" class="em-soc-note is-err">Google Analytics: ${ga.error}</p>`}
+              ${ga && ga.connected && ga.rows && ga.rows.length > 0 && html`
+                <button key="more" type="button" class="em-soc-btn em-soc-results-more" aria-expanded=${open ? 'true' : 'false'} onClick=${function () { setOpen(!open); }}>${open ? 'Hide breakdown' : 'Breakdown by ' + (props.tab === 'posts' ? 'account' : 'campaign')}</button>
+                ${open && html`<div key="tbl" class="em-soc-results-table" role="table">
+                  <div class="em-soc-results-row is-head" role="row"><span>${props.tab === 'posts' ? 'Account' : 'Campaign'}</span><span>Visits</span><span>Key events</span><span>Revenue</span></div>
+                  ${ga.rows.map(function (x) {
+                    return html`<div key=${x.key} class="em-soc-results-row" role="row"><span>${x.label}</span><span>${(x.sessions || 0).toLocaleString()}</span><span>${(x.key_events || 0).toLocaleString()}</span><span>${money(x.revenue)}</span></div>`;
+                  })}
+                </div>`}`}
+              ${r.analytics_url && ga && ga.connected && html`<a key="ga" class="em-soc-results-link" href=${r.analytics_url}>Open Marketing → Analytics ↗</a>`}`}
+            ${d.loading && !r && html`<div class="em-msgr-empty-sm">Loading results…</div>`}
+          </section>`;
+    }
+        return { SocialsPane: SocialsPane, SocResults: SocResults };
+    }
+    var EmSoc = cfg.hasSocials ? emMakeSocials(cfg.socialsRoot, { key: '' }) : null;
+    window.GendSocials = {
+        make: emMakeSocials,
+        // mount(el, { root, key, views: [[id, label]...], results: 'messages'|'influencers'|'posts'|'', account, lockAccount, topViews })
+        mount: function (el, opts) {
+            if (!el || !opts || !opts.root) return;
+            var S = emMakeSocials(opts.root, { key: opts.key || 'g', connectHint: opts.connectHint || '' });
+            var mountKey = 'soc-' + (opts.account || 'all') + '-' + (opts.lockAccount ? '1' : '0') + '-' + (opts.topViews ? 't' : 's');
+            var tree = html`<div key=${mountKey} class="gend-soc-portal-inner">${opts.results ? html`<${S.SocResults} tab=${opts.results} />` : null}
+              <div class="gend-soc-portal-app"><${S.SocialsPane} views=${opts.views || null} account=${opts.account ? String(opts.account) : ''} lockAccount=${!!opts.lockAccount} topViews=${!!opts.topViews} /></div></div>`;
+            if (!opts.views) tree = html`<${S.SocResults} key=${mountKey} tab=${opts.results || 'posts'} />`;
+            if (wp.element.createRoot) {
+                try {
+                    if (!el._gSocRoot) el._gSocRoot = wp.element.createRoot(el);
+                    el._gSocRoot.render(tree);
+                    return;
+                } catch (e) {}
+            }
+            if (typeof wp.element.render === 'function') wp.element.render(tree, el);
+        },
+    };
+    try { window.dispatchEvent(new CustomEvent('gend-socials:ready')); } catch (e) {}
 
     // Apps tab (owner 2026-11-14): a group chat channel, shown with Social Profiles' chat screen
     // (window.GendGroupChat from social-network assets/group-chat/group-chat.js).
@@ -5016,9 +7308,11 @@
                     opTaskUpdate(t, { title: title });
                   }
                   function deleteTask(t) {
-                    if (!window.confirm('Delete task "' + t.title + '"?')) { return; }
-                    sendOp('task.delete', { taskId: t.id }, function (w) {
-                      return Object.assign({}, w, { tasks: (w.tasks || []).filter(function (x) { return x.id !== t.id; }) });
+                    window.gendConfirm('Delete task "' + t.title + '"?', { danger: true, ok: 'Delete' }).then(function (ok) {
+                        if (!ok) return;
+                        sendOp('task.delete', { taskId: t.id }, function (w) {
+                          return Object.assign({}, w, { tasks: (w.tasks || []).filter(function (x) { return x.id !== t.id; }) });
+                        });
                     });
                   }
                   function addTask(listId) {
@@ -5056,11 +7350,13 @@
                     });
                   }
                   function deleteSubtaskOf(t, st) {
-                    if (!window.confirm('Delete sub-task "' + st.title + '"?')) { return; }
-                    sendOp('subtask.delete', { taskId: t.id, subtaskId: st.id }, function (w) {
-                      return patchTask(w, t.id, function (x) {
-                        return { subtasks: (x.subtasks || []).filter(function (sx) { return sx.id !== st.id; }) };
-                      });
+                    window.gendConfirm('Delete sub-task "' + st.title + '"?', { danger: true, ok: 'Delete' }).then(function (ok) {
+                        if (!ok) return;
+                        sendOp('subtask.delete', { taskId: t.id, subtaskId: st.id }, function (w) {
+                          return patchTask(w, t.id, function (x) {
+                            return { subtasks: (x.subtasks || []).filter(function (sx) { return sx.id !== st.id; }) };
+                          });
+                        });
                     });
                   }
                   function moveSubtask(t, st, dir) {
@@ -5635,6 +7931,7 @@
             };
         }, [topMenuOpen]);
         var calVisitedState = useState(false); var calVisited = calVisitedState[0], setCalVisited = calVisitedState[1];
+        var kindUnreadState = useState(null); var kindUnread = kindUnreadState[0], setKindUnread = kindUnreadState[1];
         // A "new email" popup / the launcher's email badge asks to land on Messages → Email.
         useEffect(function () {
             function go() {
@@ -5642,6 +7939,10 @@
                     window.__emPendingView = '';
                     setTab('messages');
                     setMsgView('email');
+                } else if (window.__emPendingView === 'socials' && cfg.hasSocials) {
+                    window.__emPendingView = '';
+                    setTab('messages');
+                    setMsgView('socials');
                 }
             }
             go();
@@ -5700,19 +8001,28 @@
                  Members used to fall back to the original 360px panel,
                  so switching sub-views visibly resized the widget. */
               + ' em-chat-panel--email'
+              + ' is-tab-' + msgView
               + (props.seqGhost ? ' em-chat-panel--ghost' : '')}>
             <header class="em-chat-panel-header em-chat-panel-header--groupbar">
-              <span class="em-chat-panel-header-spacer" aria-hidden="true"></span>
+              <span class="em-chat-brand" dangerouslySetInnerHTML=${{ __html: EM_WORDMARK }}></span>
+              <span class="em-chat-sr">Messages</span>
               ${(function () {
-                var tabs = [['members', '💬', 'Chat', Number(props.chatUnread) || 0]]
-                    .concat(cfg.hasInbox ? [['email', '✉️', 'Email', Number(props.emailUnread) || 0]] : [])
-                    .concat(cfg.calendarUrl ? [['calendar', '📅', 'Calendar', 0]] : []);
+                // Owner 2026-11-15: Members / Apps / Agents moved up from the messages pane; the Chat tab is gone.
+                // 2026-11-23 restyle: line icons instead of emoji.
+                var tabs = [
+                    ['members',  emIco('users'), 'Members', kindUnread ? kindUnread.members : (Number(props.chatUnread) || 0)],
+                    ['projects', emIco('apps'),  'Apps',    kindUnread ? kindUnread.projects : 0],
+                    ['agents',   emIco('bot'),   'Agents',  kindUnread ? kindUnread.agents : 0],
+                ]
+                    .concat(cfg.hasInbox ? [['email', emIco('mail'), 'Email', Number(props.emailUnread) || 0]] : [])
+                    .concat(cfg.hasSocials ? [['socials', emIco('socials'), 'Socials', Number(props.socialUnread) || 0]] : [])
+                    .concat(cfg.calendarUrl ? [['calendar', emIco('calendar'), 'Calendar', 0]] : []);
                 function pick(id) { setTab('messages'); setMsgView(id); if (id === 'calendar') setCalVisited(true); setTopMenuOpen(false); }
                 var current = tabs.filter(function (t) { return t[0] === msgView; })[0] || tabs[0];
                 var otherBadge = tabs.reduce(function (n, t) { return n + (t[0] !== current[0] ? t[3] : 0); }, 0);
                 return html`
                   <div class="em-chat-topswitch-wrap">
-                    <div class="em-chat-topswitch" role="tablist" aria-label="Chat, email or calendar">
+                    <div class="em-chat-topswitch" role="tablist" aria-label="Members, apps, agents, email, socials or calendar">
                       ${tabs.map(function (v) {
                         return html`
                           <button type="button" role="tab" key=${v[0]} aria-selected=${msgView === v[0] ? 'true' : 'false'}
@@ -5753,7 +8063,7 @@
                   </div>
                 `;
               })()}
-              <button type="button" class="em-chat-panel-close" onClick=${props.onClose} aria-label="Close chat">×</button>
+              <span class="em-chat-panel-hdslot"></span>
             </header>
             ${msgSearchActive && html`
               <div class="em-chat-invite-bar">
@@ -5810,17 +8120,19 @@
                 `}
               `}
               ${tab === 'messages' && msgView === 'email' && html`<${EmailInboxPane} />`}
+              ${tab === 'messages' && msgView === 'socials' && cfg.hasSocials && html`<${EmSoc.SocialsPane} views=${[['messages', 'Messages']]} onChanged=${function () { window.dispatchEvent(new CustomEvent('em-chat:social-refresh')); }} />`}
               ${cfg.calendarUrl && calVisited && html`
                 <div class=${'em-chat-cal-pane' + (tab === 'messages' && msgView === 'calendar' ? '' : ' is-hidden')}>
-                  <iframe class="em-chat-cal-frame" title="My calendar" src=${cfg.calendarUrl}></iframe>
+                  <iframe class="em-chat-cal-frame" title="My calendar" src=${cfg.calendarUrl}
+                    onLoad=${function (e) { var f = e.currentTarget; emStyleCalendarFrame(f); setTimeout(function () { emStyleCalendarFrame(f); }, 1500); }}></iframe>
                 </div>
               `}
               ${tab === 'projects' && html`<${ProjectsPane} onClosePanel=${props.onClose} ctxGid=${ctxGid} />`}
               ${tab === 'agents' && agentView === 'sequences' && html`<${AgentSequencesPane} onClosePanel=${props.onClose} ctxGid=${ctxGid} />`}
               ${(function () {
                 // Shared threads list (member DMs / agent conversations).
-                if (tab === 'messages' && msgView === 'members') {
-                  return html`<${MembersMessagesPane} onOpenThread=${props.onOpenThread} onInvite=${function () { setInviteOpen(true); }} />`;
+                if (tab === 'messages' && (msgView === 'members' || msgView === 'projects' || msgView === 'agents')) {
+                  return html`<${MembersMessagesPane} kind=${msgView} onKindUnread=${setKindUnread} onOpenThread=${props.onOpenThread} onInvite=${function () { setInviteOpen(true); }} />`;
                 }
                 if (!(tab === 'agents' && agentView === 'chat')) { return null; }
                 var threadsList = html`
@@ -5933,6 +8245,8 @@
             if (state.thread.id) restPost('threads/' + state.thread.id + '/mute', { muted: next ? '1' : '0' }).catch(function () { setMuted(!next); });
         }
         function otherCount(list) { return (list || []).filter(function (m) { return !m.is_self; }).length; }
+        // Acting as another inbox (an agent, or one shared with this user): every call says which one.
+        var boxQ = props.thread.as_user ? '?as_user=' + props.thread.as_user : '';
 
         // Slice 3e.3: `silent` skips the loading-flash AND preserves the
         // already-resolved thread (with its recipient + avatar) instead
@@ -5955,7 +8269,7 @@
             }
             // Slice 3e.5: consume the row-mousedown prefetch if it's
             // still live — saves the round-trip in the common case.
-            var p = takeCachedThread(props.thread.id) || restGet('threads/' + props.thread.id);
+            var p = (props.thread.as_user ? null : takeCachedThread(props.thread.id)) || restGet('threads/' + props.thread.id + boxQ);
             p.then(function (d) {
                 if (initialIdsRef.current === null) {
                     initialIdsRef.current = {};
@@ -5972,7 +8286,7 @@
                         err: null,
                     };
                 });
-                restPost('threads/' + props.thread.id + '/read', {}).catch(function () {});
+                restPost('threads/' + props.thread.id + '/read' + boxQ, {}).catch(function () {});
             }).catch(function (e) {
                 setState(function (prev) {
                     return {
@@ -6057,14 +8371,14 @@
             setTyping(true);
             var started = Date.now();
             function tick() {
-                restGet('threads/' + props.thread.id).then(function (d) {
+                restGet('threads/' + props.thread.id + boxQ).then(function (d) {
                     var msgs = d.messages || [];
                     var arrived = otherCount(msgs) > othersBefore;
                     var minShown = Date.now() - started > 700; // let the dots read as "typing", not a flicker
                     if (arrived && minShown) {
                         setState(function (prev) { return { loading: false, thread: d.thread || prev.thread, messages: msgs, err: null }; });
                         setTyping(false);
-                        restPost('threads/' + props.thread.id + '/read', {}).catch(function () {});
+                        restPost('threads/' + props.thread.id + '/read' + boxQ, {}).catch(function () {});
                         return;
                     }
                     if (!arrived) {
@@ -6106,7 +8420,7 @@
                     return { loading: false, thread: prev.thread, err: null, messages: prev.messages.concat([{ id: 'tmp-' + Date.now(), is_self: true, message: safe, date_sent: new Date().toISOString(), sender_avatar: '', _pending: true }]) };
                 });
                 setDraft('');
-                restPost('threads/' + state.thread.id + '/send', { content: content })
+                restPost('threads/' + state.thread.id + '/send' + boxQ, { content: content })
                     .then(function () {
                         setSending(false);
                         if (!state.thread.is_group) awaitReply(others); // group chats: no "typing" stand-in
@@ -6140,7 +8454,7 @@
                 var other = state.thread.others && state.thread.others[0];
                 if (!other) { setSending(false); return; }
                 if (rel && !rel.can_message) { setSending(false); return; }
-                restPost('threads/new', { to_user_id: other.user_id, content: content, subject: 'Chat' })
+                restPost('threads/new' + boxQ, { to_user_id: other.user_id, content: content, subject: 'Chat' })
                     .then(function (d) {
                         setDraft('');
                         setSending(false);
@@ -6163,7 +8477,7 @@
             <header class="em-chat-box-header" onClick=${function () { if (!props.embedded) setCollapsed(!collapsed); }}>
               ${props.embedded && html`<button type="button" class="em-chat-box-back" onClick=${function (e) { e.stopPropagation(); props.onBack && props.onBack(); }} aria-label="Back to conversations">‹</button>`}
               <img class="em-chat-box-avatar" src=${other.avatar_url || ''} alt="" />
-              <span class="em-chat-box-name">${other.display_name}</span>
+              <span class="em-chat-box-name">${other.display_name}${props.thread.as_user ? html`<span class="em-chat-box-as">as ${props.thread.as_name || state.thread.as_name || 'agent'}</span>` : null}</span>
               ${isGroup && html`
                 <span class="em-cx-acts" onClick=${function (e) { e.stopPropagation(); }}>
                   <button type="button" class=${'em-cx-act' + (dlg === 'members' ? ' is-on' : '')} onClick=${openMembers} title="Workspace members">
@@ -6171,9 +8485,9 @@
                   <button type="button" class=${'em-cx-act' + (muted ? ' is-warn' : '')} onClick=${toggleMute} disabled=${!state.thread.id} title=${muted ? 'Unmute: pop up new messages again' : 'Mute: new messages won’t pop up'}>
                     ${muted ? html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.73 21a2 2 0 0 1-3.46 0M18.63 13A17.9 17.9 0 0 1 18 8M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14M18 8a6 6 0 0 0-9.33-5M1 1l22 22"/></svg>` : html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0"/></svg>`}<span>${muted ? 'Muted' : 'Mute'}</span></button>
                 </span>`}
-              ${!isGroup && rel && rel.exists && !rel.is_agent && html`
+              ${!isGroup && !props.thread.as_user && rel && rel.exists && !rel.is_agent && html`
                 <span class="em-cx-acts" onClick=${function (e) { e.stopPropagation(); }}>
-                  ${rel.friend === 'is_friend' ? html`<button type="button" class="em-cx-act" disabled=${busy} onClick=${function () { if (window.confirm('Remove ' + rel.display_name + ' from your connections?')) relDo('connect', { do: 'remove' }).catch(function () {}); }} title="Remove connection">
+                  ${rel.friend === 'is_friend' ? html`<button type="button" class="em-cx-act" disabled=${busy} onClick=${function () { window.gendConfirm('Remove ' + rel.display_name + ' from your connections?', { danger: true, ok: 'Remove', title: 'Remove connection?' }).then(function (ok) { if (ok) relDo('connect', { do: 'remove' }).catch(function () {}); }); }} title="Remove connection">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M17 11h6"/></svg><span>Unfriend</span></button>`
                   : rel.friend === 'pending' ? html`<button type="button" class="em-cx-act" disabled=${busy} onClick=${function () { relDo('connect', { do: 'cancel' }).catch(function () {}); }} title="Cancel your connection request">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Requested</span></button>`
@@ -6264,7 +8578,7 @@
                   disabled=${!isGroup && rel && !rel.can_message}
                   onChange=${function (e) { setDraft(e.target.value); }} />
                 <button type="submit" disabled=${sending || !draft.trim() || (!isGroup && rel && !rel.can_message)} aria-label="Send">
-                  ${sending ? '…' : '➤'}
+                  ${sending ? '…' : emIco('send')}
                 </button>
               </form>
             `}
@@ -6304,4 +8618,85 @@
         window.__emSeqPending = d;
         window.dispatchEvent(new CustomEvent('em-seq:nav', { detail: d }));
     };
+})();
+
+/* Launchers step aside while a popup is open (owner 2026-12-06: on phones the chat bubble and the floating "d." AI
+   launcher sat on top of wp-admin popups and covered their buttons). wp-admin only. Sets html.gend-modal-open while a
+   modal is showing: a body scroll-lock class, a visible aria-modal dialog, or a visible full-screen overlay /
+   backdrop above the page. chat-widget.css then hides this widget's launcher and the <aipa-widget> launcher host; an
+   open chat panel is left alone. */
+(function () {
+    'use strict';
+    if (window.__gendModalGuard || !window.MutationObserver) { return; }
+    window.__gendModalGuard = true;
+
+    var CLS = 'gend-modal-open';
+    var LOCKS = /(^|\s)(gdc-so-locked|modal-open)(\s|$)/;
+    var SEL = '[aria-modal="true"], #TB_window, .ui-widget-overlay, [class*="modal"], [class*="popup"], [class*="overlay"], [class*="backdrop"], [class*="drawer"], [class*="lightbox"]';
+    var SKIP = '#em-chat-widget-root, .em-chat-widget, .em-chat-panel, aipa-widget, #main-3d-header, #wpadminbar, .gs-nav-scrim';
+
+    function shown(el, cs) {
+        if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.05) { return false; }
+        if (!el.getClientRects().length) { return false; }
+        var p = el.parentElement;
+        return !(p && parseFloat(getComputedStyle(p).opacity) < 0.05);
+    }
+
+    function modalOpen() {
+        var body = document.body;
+        if (!body) { return false; }
+        if (LOCKS.test(body.className)) { return true; }
+        var vw = window.innerWidth, vh = window.innerHeight;
+        var list = document.querySelectorAll(SEL);
+        for (var i = 0; i < list.length; i++) {
+            var el = list[i];
+            if (el.closest(SKIP)) { continue; }
+            var aria = el.getAttribute('aria-modal') === 'true' || el.id === 'TB_window';
+            var cs = getComputedStyle(el);
+            if (!aria && cs.position !== 'fixed') { continue; }
+            if (!shown(el, cs)) { continue; }
+            var r = el.getBoundingClientRect();
+            if (aria) {
+                if (r.width >= 160 && r.height >= 100 && r.bottom > 0 && r.top < vh) { return true; }
+                continue;
+            }
+            // A full-screen layer that takes clicks and sits above the page (decorative backgrounds have no z-index
+            // or ignore the pointer).
+            var z = parseInt(cs.zIndex, 10);
+            if (cs.pointerEvents !== 'none' && z >= 1000 && r.width >= vw * 0.9 && r.height >= vh * 0.9) { return true; }
+        }
+        return false;
+    }
+
+    var timer = null, late = null;
+    function check() {
+        timer = null;
+        document.documentElement.classList.toggle(CLS, modalOpen());
+    }
+    function queue() {
+        if (!timer) { timer = setTimeout(check, 90); }
+        // Popups that fade out keep their box for a moment: look again once the transition is over.
+        clearTimeout(late);
+        late = setTimeout(check, 480);
+    }
+
+    function start() {
+        if (!document.body || !document.body.classList.contains('wp-admin')) { return; }
+        // Attribute changes count only on the body, its children and modal-like elements, so pages that animate
+        // through inline styles do not keep the check running.
+        new MutationObserver(function (list) {
+            for (var i = 0; i < list.length; i++) {
+                var m = list[i], t = m.target;
+                if (t.nodeType !== 1 || (t.closest && t.closest(SKIP))) { continue; }
+                if (m.type === 'attributes' && t !== document.body && t.parentElement !== document.body && !t.matches(SEL)) { continue; }
+                if (m.type === 'childList' && !m.addedNodes.length && !m.removedNodes.length) { continue; }
+                queue();
+                return;
+            }
+        }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open', 'aria-hidden', 'aria-modal', 'style'] });
+        document.addEventListener('transitionend', queue, true);
+        window.addEventListener('resize', queue);
+        check();
+    }
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', start); } else { start(); }
 })();
