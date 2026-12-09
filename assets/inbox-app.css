@@ -2903,3 +2903,91 @@ img.em-inbox-blocked-img {
     .em-inbox--mobile .em-inbox-message-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
     .em-inbox--mobile .em-inbox-img-banner { flex-wrap: wrap; gap: 6px; }
 }
+
+/* === Thread list faces (2026-11-20): sender picture on the left when the sender is a gend.me account,
+       recipient inbox + its owner's picture on the right in the merged "All inboxes" view === */
+.em-inbox-thread-face {
+    flex: 0 0 auto;
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+    margin-top: 1px;
+    background: #e5e7eb;
+}
+.em-inbox-thread-face.is-initial {
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; line-height: 1;
+    color: #50575e;
+}
+.em-inbox-thread-to {
+    flex: 0 1 auto;
+    min-width: 0; max-width: 40%;
+    display: flex; align-items: center; gap: 8px;
+    align-self: center;
+}
+.em-inbox-thread-to-addr {
+    font-size: 12px; color: #50575e;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.em-inbox-thread-face.is-to { width: 30px; height: 30px; margin-top: 0; }
+.em-inbox-wrap .em-inbox-thread-face { background: rgba(255, 255, 255, .08); box-shadow: 0 0 0 1px rgba(255, 255, 255, .12); }
+.em-inbox-wrap .em-inbox-thread-face.is-initial { color: #c7d2fe; background: rgba(124, 58, 237, .25); }
+.em-inbox-wrap .em-inbox-thread-to-addr { color: #a5b4cc !important; }
+.em-inbox-wrap .em-inbox-thread-list > li.em-inbox-thread-row.is-unread .em-inbox-thread-to-addr { color: #fff !important; font-weight: 600; }
+.em-inbox-wrap .em-inbox-thread-list > li.em-inbox-thread-row.is-unread .em-inbox-thread-face.is-to { box-shadow: 0 0 0 2px rgba(204, 30, 225, .7); }
+@media (max-width: 600px) {
+    .em-inbox-thread-to-addr { display: none; }
+    .em-inbox-thread-face { width: 30px; height: 30px; }
+}
+
+/* === Sidebar "Not a member" notice (2026-11-20) — replaces the old per-feature warnings === */
+.em-inbox-card-guest {
+    display: flex; align-items: flex-start; gap: 12px;
+    margin: 0 0 12px; padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(245, 158, 11, .38);
+    background: linear-gradient(135deg, rgba(245, 158, 11, .16) 0%, rgba(182, 8, 201, .10) 100%);
+    animation: em-inbox-rise 0.45s var(--gs-ease, ease) both;
+}
+.em-inbox-card-guest-ico {
+    flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 16px; background: rgba(245, 158, 11, .22); box-shadow: 0 0 0 1px rgba(245, 158, 11, .45);
+    filter: grayscale(.2);
+}
+.em-inbox-card-guest-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.em-inbox-card-guest-text strong { font-size: 13px; font-weight: 700; color: #fcd34d; letter-spacing: .01em; }
+.em-inbox-card-guest-text span { font-size: 12px; line-height: 1.45; color: var(--gs-muted, #94a3b8); }
+
+/* === Inbox card on the toolbar row (2026-11-20); its dropdown still spans the full width === */
+.em-inbox-toolbar.has-owner-card { position: relative; }
+.em-inbox-owner-card-wrap.is-inline {
+    position: static;
+    flex: 1 1 340px;
+    min-width: 260px;
+    max-width: none;
+    margin: 0 0 0 auto;
+    padding: 0;
+}
+.em-inbox-owner-card-wrap.is-inline .em-inbox-owner-card { padding: 7px 12px; gap: 12px; border-radius: 999px; }
+.em-inbox-owner-card-wrap.is-inline .em-inbox-owner-card:hover { transform: none; }
+.em-inbox-owner-card-wrap.is-inline .em-inbox-owner-card-avatar { width: 36px; height: 36px; }
+.em-inbox-owner-card-wrap.is-inline .em-inbox-picker { left: 0; right: 0; top: calc(100% + 8px); }
+
+/* Composer actions live in the modal header (2026-11-23): the sticky footer sat under the gend.me chat bar. */
+.em-inbox-composer-modal .components-modal__header { gap: 12px; }
+.em-inbox-composer-modal .em-inbox-composer-actions.em-inbox-composer-head-actions {
+    position: static; margin: 0 !important; padding: 0 !important; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none;
+    display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; margin-left: auto !important;
+}
+.em-inbox-composer-modal .em-inbox-composer-head-actions .em-inbox-draft-status { margin: 0; white-space: nowrap; flex: 0 1 auto; }
+.em-inbox-composer-modal .em-inbox-composer-head-actions .components-button { height: 40px !important; }
+.em-inbox-composer-modal .em-inbox-composer-head-actions .em-inbox-send-group .components-button.is-primary { box-shadow: none !important; padding: 0 22px !important; }
+.em-inbox-composer-modal .em-inbox-composer-head-actions .em-inbox-send-group .em-inbox-send-caret { padding: 0 12px !important; }
+.em-inbox-composer-modal .em-inbox-composer-head-actions .em-inbox-sched-menu { top: calc(100% + 10px) !important; bottom: auto !important; z-index: 20; }
+@media (max-width: 640px) {
+    .em-inbox-composer-modal .em-inbox-composer-head-actions .em-inbox-draft-status { display: none; }
+}
+.em-inbox-composer-modal .components-modal__header .em-inbox-composer-head-actions,
+.em-inbox-composer-modal .em-inbox-composer-head-actions .em-inbox-send-group,
+.em-inbox-composer-modal .em-inbox-composer-head-actions .components-button { flex: 0 0 auto; min-width: max-content; }

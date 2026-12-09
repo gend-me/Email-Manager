@@ -8,6 +8,9 @@
 
 defined('ABSPATH') || exit;
 
+// System Emails panel: area buttons + drawer, Rewards (myCred) email routes (owner 2026-12-05).
+require_once __DIR__ . '/system-emails.php';
+
 /**
  * Build a representative plain-text email body for a WooCommerce email object.
  * Shows the template structure with available {tokens} so the AI editor has meaningful context.
@@ -334,6 +337,7 @@ function em_render_email_manager_page()
                     $post = $bp_posts[0];
                     $gdc_bp_emails[] = array(
                         'id'          => $post->post_name,
+                        'type'        => $term->slug, // System Emails sorts by type (Account vs Social)
                         'title'       => em_bp_email_label($term),
                         'description' => $term->description !== '' ? $term->description : trim($post->post_title),
                         'recipient'   => em_bp_email_recipient($term->slug),
@@ -392,7 +396,7 @@ function em_render_email_manager_page()
                         <span class="control-center-tag">
                             <?php esc_html_e('Communication Command Center', 'email-manager'); ?>
                         </span>
-                        <h1 class="dashboard-intro-title">Talk<br>Flows</h1>
+                        <h1 class="dashboard-intro-title">Talk <br>Flows</h1>
 
                         <p class="dashboard-intro-lead">
                             <?php esc_html_e('One command center for every conversation your web app has — branded email campaigns and lists, AI-powered chatflows and forms, agent messaging, connected-device AI prompts, and a full support-ticket desk.', 'email-manager'); ?>
@@ -490,6 +494,11 @@ function em_render_email_manager_page()
                             <button type="button" class="gdc-subtab" data-subtab="onboarding">
                                 <?php esc_html_e('Onboarding Emails', 'email-manager'); ?>
                             </button>
+                            <?php if (function_exists('em_render_campaigns')) : // 2026-12-08: sequences and single emails grouped by campaign ?>
+                            <button type="button" class="gdc-subtab" data-subtab="campaigns">
+                                <?php esc_html_e('Campaigns', 'email-manager'); ?>
+                            </button>
+                            <?php endif; ?>
                             <button type="button" class="gdc-subtab" data-subtab="newsletters">
                                 <?php esc_html_e('Newsletters', 'email-manager'); ?>
                             </button>
@@ -517,18 +526,26 @@ function em_render_email_manager_page()
                         <!-- Lists Subtab Content -->
                         <?php if ($em_dash_manage) : // Lists, Onboarding, Newsletters, App Template ?>
                         <div class="gdc-subtab-panel" data-subpanel="lists" hidden>
-                            <div class="gdc-email-panel">
-                                <div class="gdc-email-panel__header">
-                                    <div class="gdc-email-search">
-                                        <label class="screen-reader-text" for="gdc-email-lists-search">
-                                            <?php esc_html_e('Search lists', 'email-manager'); ?>
-                                        </label>
-                                        <input type="search" id="gdc-email-lists-search"
-                                            placeholder="<?php esc_attr_e('Search subscriber lists…', 'email-manager'); ?>">
+                            <?php // Lists, Onboarding Emails and Newsletters share the System Emails look (assets/em-flows-skin.css, 2026-12-05). ?>
+                            <div class="gdc-email-panel em-sk em-sk--lists">
+                                <div class="gdc-email-panel__header em-sk-head">
+                                    <div class="em-sk-head__text">
+                                        <span class="em-sk-eyebrow"><?php esc_html_e('Lists', 'email-manager'); ?></span>
+                                        <h2 class="em-sk-title"><?php esc_html_e('The people your emails go to', 'email-manager'); ?></h2>
+                                        <p class="em-sk-lead"><?php esc_html_e('Each list is a group of subscribers. Onboarding sequences and newsletters send to lists, and a list can add people by itself as they join or buy.', 'email-manager'); ?></p>
                                     </div>
-                                    <button type="button" class="button button-primary" id="gdc-email-add-list">
-                                        <?php esc_html_e('Add New List', 'email-manager'); ?>
-                                    </button>
+                                    <div class="em-sk-head__actions">
+                                        <div class="gdc-email-search em-sk-search">
+                                            <label class="screen-reader-text" for="gdc-email-lists-search">
+                                                <?php esc_html_e('Search lists', 'email-manager'); ?>
+                                            </label>
+                                            <input type="search" id="gdc-email-lists-search"
+                                                placeholder="<?php esc_attr_e('Search subscriber lists…', 'email-manager'); ?>">
+                                        </div>
+                                        <button type="button" class="em-sk-btn" id="gdc-email-add-list">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><?php esc_html_e('Add New List', 'email-manager'); ?>
+                                        </button>
+                                    </div>
                                 </div>
                                 <div class="gdc-table-wrap">
                                     <table class="widefat striped" id="gdc-email-lists-table">
@@ -560,56 +577,67 @@ function em_render_email_manager_page()
                         <!-- Onboarding Emails Subtab Content -->
                         <?php endif; if ($em_dash_admin) : // Onboarding, Newsletters, App Template: admins (2026-11-15) ?>
                         <div class="gdc-subtab-panel" data-subpanel="onboarding" hidden>
-                            <div class="gdc-email-panel">
-                                <div class="gdc-email-panel__header">
-                                    <h3>
-                                        <?php esc_html_e('Onboarding Sequences', 'email-manager'); ?>
-                                    </h3>
-                                    <button type="button" class="button button-primary" id="gdc-email-add-sequence">
-                                        <?php esc_html_e('Add New Sequence', 'email-manager'); ?>
-                                    </button>
+                            <div class="gdc-email-panel em-sk em-sk--onboarding">
+                                <div class="gdc-email-panel__header em-sk-head">
+                                    <div class="em-sk-head__text">
+                                        <span class="em-sk-eyebrow"><?php esc_html_e('Onboarding emails', 'email-manager'); ?></span>
+                                        <h2 class="em-sk-title"><?php esc_html_e('Sequences that welcome people for you', 'email-manager'); ?></h2>
+                                        <p class="em-sk-lead"><?php esc_html_e('Each sequence is attached to a list. Its emails go out the set number of days after someone subscribes to that list.', 'email-manager'); ?></p>
+                                    </div>
+                                    <div class="em-sk-head__actions">
+                                        <button type="button" class="em-sk-btn" id="gdc-email-add-sequence">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><?php esc_html_e('Add New Sequence', 'email-manager'); ?>
+                                        </button>
+                                    </div>
                                 </div>
-                                <div class="gdc-table-wrap">
-                                    <table class="widefat striped gdc-list-table">
-                                        <thead>
-                                            <tr>
-                                                <th>
-                                                    <?php esc_html_e('Email', 'email-manager'); ?>
-                                                </th>
-                                                <th>
-                                                    <?php esc_html_e('When', 'email-manager'); ?>
-                                                </th>
-                                                <th>
-                                                    <?php esc_html_e('Status', 'email-manager'); ?>
-                                                </th>
-                                                <th>
-                                                    <?php esc_html_e('Actions', 'email-manager'); ?>
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody class="em-timed-rows" data-kind="onboarding">
-                                            <?php
-                                            // The saved welcome series (inc/timed-emails.php). Each step is off until switched on.
-                                            if (function_exists('em_render_timed_email_rows')) {
-                                                em_render_timed_email_rows('onboarding');
-                                            }
-                                            ?>
-                                        </tbody>
-                                    </table>
+                                <div class="em-seq-wrap">
+                                    <?php
+                                    // Sequences and their emails (inc/timed-emails.php, 2026-11-22). Each is off until switched on.
+                                    if (function_exists('em_render_sequences')) {
+                                        em_render_sequences();
+                                    }
+                                    ?>
                                 </div>
                             </div>
                         </div>
 
+                        <?php if (function_exists('em_render_campaigns')) : ?>
+                        <!-- Campaigns Subtab Content (2026-12-08): each campaign's sequences and the emails other plugins send -->
+                        <div class="gdc-subtab-panel" data-subpanel="campaigns" hidden>
+                            <div class="gdc-email-panel em-sk em-sk--onboarding em-sk--campaigns">
+                                <div class="gdc-email-panel__header em-sk-head">
+                                    <div class="em-sk-head__text">
+                                        <span class="em-sk-eyebrow"><?php esc_html_e('Campaigns', 'email-manager'); ?></span>
+                                        <h2 class="em-sk-title"><?php esc_html_e('Every email of a campaign in one place', 'email-manager'); ?></h2>
+                                        <p class="em-sk-lead"><?php esc_html_e('A campaign holds its sequences and the emails that go out when something happens. Open one to change its emails, switch them on or off, and see what was sent.', 'email-manager'); ?></p>
+                                    </div>
+                                    <div class="em-sk-head__actions">
+                                        <button type="button" class="em-sk-btn" id="gdc-email-add-campaign">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><?php esc_html_e('Add New Campaign', 'email-manager'); ?>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="em-seq-wrap em-cmp-wrap">
+                                    <?php em_render_campaigns(); ?>
+                                </div>
+                            </div>
+                        </div>
+                        <?php endif; ?>
+
                         <!-- Newsletters Subtab Content -->
                         <div class="gdc-subtab-panel" data-subpanel="newsletters" hidden>
-                            <div class="gdc-email-panel">
-                                <div class="gdc-email-panel__header">
-                                    <h3>
-                                        <?php esc_html_e('Scheduled Newsletters', 'email-manager'); ?>
-                                    </h3>
-                                    <button type="button" id="gdc-email-add-newsletter" class="button button-primary">
-                                        <?php esc_html_e('Create Newsletter', 'email-manager'); ?>
-                                    </button>
+                            <div class="gdc-email-panel em-sk em-sk--newsletters">
+                                <div class="gdc-email-panel__header em-sk-head">
+                                    <div class="em-sk-head__text">
+                                        <span class="em-sk-eyebrow"><?php esc_html_e('Newsletters', 'email-manager'); ?></span>
+                                        <h2 class="em-sk-title"><?php esc_html_e('One email, sent to a whole list', 'email-manager'); ?></h2>
+                                        <p class="em-sk-lead"><?php esc_html_e('Write it once, then send it to a list or to people you choose, now or at a set time. Each newsletter keeps its results here.', 'email-manager'); ?></p>
+                                    </div>
+                                    <div class="em-sk-head__actions">
+                                        <button type="button" id="gdc-email-add-newsletter" class="em-sk-btn">
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><?php esc_html_e('Create Newsletter', 'email-manager'); ?>
+                                        </button>
+                                    </div>
                                 </div>
                                 <div class="gdc-table-wrap">
                                     <table class="widefat striped gdc-list-table">
@@ -618,6 +646,11 @@ function em_render_email_manager_page()
                                                 <th>
                                                     <?php esc_html_e('Newsletter', 'email-manager'); ?>
                                                 </th>
+                                                <th><?php esc_html_e('Sent to', 'email-manager'); ?></th>
+                                                <th><?php esc_html_e('Sent', 'email-manager'); ?></th>
+                                                <th><?php esc_html_e('Skipped', 'email-manager'); ?></th>
+                                                <th><?php esc_html_e('Opened', 'email-manager'); ?></th>
+                                                <th><?php esc_html_e('Clicked', 'email-manager'); ?></th>
                                                 <th>
                                                     <?php esc_html_e('Last sent', 'email-manager'); ?>
                                                 </th>
@@ -671,8 +704,25 @@ function em_render_email_manager_page()
                         <!-- Sending Settings Subtab Content -->
                         <div class="gdc-subtab-panel" data-subpanel="sending-settings" hidden>
                             <?php
+                            // Sending domains: the Web App's own domains on the gend.me mail service (hub mu-plugin gend-mail-domains.php).
+                            ob_start();
+                            do_action('em_sending_domains_panel');
+                            $em_domains_panel = (string) ob_get_clean();
+                            echo $em_domains_panel; // phpcs:ignore WordPress.Security.EscapeOutput -- escaped by the panel
                             if (class_exists('EM_Email_SMTP')) {
-                                EM_Email_SMTP::render_smtp_tab();
+                                if (trim($em_domains_panel) !== '') {
+                                    // With gend.me email set up above, sending through another provider's SMTP server is an
+                                    // advanced choice (the From name/address are edited in the guide's sender card).
+                                    $em_smtp_now = get_option('em_smtp_settings', array());
+                                    $em_smtp_on  = is_array($em_smtp_now) && ($em_smtp_now['enabled'] ?? '') === 'yes';
+                                    echo '<details class="em-smtp-advanced"' . ($em_smtp_on ? ' open' : '') . '><summary><span>'
+                                        . esc_html__('Advanced: send through your own SMTP server', 'email-manager') . '</span><em>'
+                                        . ($em_smtp_on ? esc_html__('On', 'email-manager') : esc_html__('Off', 'email-manager')) . '</em></summary>';
+                                    EM_Email_SMTP::render_smtp_tab();
+                                    echo '</details>';
+                                } else {
+                                    EM_Email_SMTP::render_smtp_tab();
+                                }
                             }
                             ?>
                         </div>
@@ -680,91 +730,11 @@ function em_render_email_manager_page()
                         <!-- System Emails Subtab Content -->
                         <?php endif; if ($em_dash_admin) : // System Emails: admins (2026-11-15) ?>
                         <div class="gdc-subtab-panel" data-subpanel="system-emails" hidden>
-                            <?php // --- WordPress Core Emails --- ?>
-                            <?php em_system_email_table(__('Login & Account Emails', 'email-manager'), function() use ($gdc_wp_core_emails) {
-                                foreach ($gdc_wp_core_emails as $e) {
-                                    $override_key = 'em_wc_email_override_' . $e['id'];
-                                    $body = get_option($override_key, '');
-                                    em_render_system_email_row($e['title'], $e['description'], $e['recipient'], true, array(
-                                        'section'     => 'store', // treated same as WC for render/save flow
-                                        'id'          => $e['id'],
-                                        'label'       => $e['title'],
-                                        'subject'     => $e['subject'],
-                                        'preheader'   => $e['title'],
-                                        'description' => $e['description'],
-                                        'html'        => $body,
-                                        'is_enabled'  => true,
-                                        'tokens'      => function_exists('em_wp_account_tokens') ? em_wp_account_tokens($e['id']) : array(),
-                                    ));
-                                }
-                            }); ?>
-
-                            <?php // --- WooCommerce Store Emails --- ?>
-                            <?php if (!empty($gdc_store_emails)): ?>
-                                <?php em_system_email_table(__('Store Emails', 'email-manager'), function() use ($gdc_store_emails) {
-                                    foreach ($gdc_store_emails as $email) {
-                                        $subject = $email->get_option('subject', '');
-                                        if (empty($subject) && method_exists($email, 'get_default_subject')) {
-                                            try { $subject = $email->get_default_subject(); } catch (Exception $e) { $subject = ''; }
-                                        }
-                                        $heading = $email->get_option('heading', '');
-                                        if (empty($heading) && method_exists($email, 'get_default_heading')) {
-                                            try { $heading = $email->get_default_heading(); } catch (Exception $e) { $heading = ''; }
-                                        }
-                                        // Use saved override HTML if it exists; otherwise send empty so JS fetches the render
-                                        $override_key = defined('EM_WC_OVERRIDE_PREFIX') ? EM_WC_OVERRIDE_PREFIX . $email->id : 'em_wc_email_override_' . $email->id;
-                                        $body = get_option($override_key, '');
-                                        if ($body === '' && method_exists($email, 'get_default_additional_content')) {
-                                            // Provide default additional_content as a hint but JS will fetch full render
-                                            try { $body = $email->get_default_additional_content(); } catch (Exception $e) { $body = ''; }
-                                        }
-                                        $em_is_customer_email    = (strpos($email->id, 'customer_') === 0);
-                                        $em_raw_recip            = $email->get_recipient();
-                                        $em_display_recip        = $em_is_customer_email
-                                            ? __('Customer', 'email-manager')
-                                            : ($em_raw_recip ?: get_option('admin_email'));
-                                        em_render_system_email_row(
-                                            $email->get_title(),
-                                            $email->get_description(),
-                                            function_exists('em_wc_recipient_label') ? em_wc_recipient_label($email->id, $em_display_recip) : $em_display_recip,
-                                            $email->is_enabled(),
-                                            array(
-                                                'section'          => 'store',
-                                                'id'               => $email->id,
-                                                'label'            => $email->get_title(),
-                                                'subject'          => $subject,
-                                                'preheader'        => $heading,
-                                                'html'             => $body,
-                                                'send_to_customer' => $em_is_customer_email,
-                                                'wc_recipient'     => $em_display_recip,
-                                                'deliver_primary'  => !function_exists('em_wc_recipients') || em_wc_recipients($email->id)['primary'],
-                                                'extra_recipients' => function_exists('em_wc_recipients') ? em_wc_recipients($email->id)['extra'] : array(),
-                                                'is_enabled'       => $email->is_enabled(),
-                                                'tokens'           => function_exists('em_get_wc_email_tokens') ? em_get_wc_email_tokens($email) : array(),
-                                            )
-                                        );
-                                    }
-                                }); ?>
-                            <?php endif; ?>
-
-                            <?php // --- Social Network / BuddyPress Emails --- ?>
-                            <?php if (!empty($gdc_bp_emails)): ?>
-                                <?php em_system_email_table(__('Social Network Emails', 'email-manager'), function() use ($gdc_bp_emails) {
-                                    foreach ($gdc_bp_emails as $e) {
-                                        em_render_system_email_row($e['title'], $e['description'], $e['recipient'], true, array(
-                                            'section'     => 'community',
-                                            'id'          => $e['id'],
-                                            'label'       => $e['title'],
-                                            'subject'     => $e['subject'],
-                                            'preheader'   => $e['subject'],
-                                            'description' => $e['description'],
-                                            'html'        => isset($e['html']) ? $e['html'] : '',
-                                            'is_enabled'  => true,
-                                            'tokens'      => $e['tokens'],
-                                        ));
-                                    }
-                                }); ?>
-                            <?php endif; ?>
+                            <?php
+                            // Area buttons (Account, Store, Proposals, Affiliates, Projects, Contracts, Social, Rewards) and a drawer
+                            // with each area's emails; areas follow the active plugins and the dashboard plan (inc/system-emails.php).
+                            em_sys_email_render($gdc_wp_core_emails, $gdc_store_emails, $gdc_bp_emails);
+                            ?>
                         </div>
                         <?php endif; ?>
                         <!-- Inline Script for Subtabs -->
@@ -800,6 +770,198 @@ function em_render_email_manager_page()
                                         method: 'DELETE',
                                         beforeSend: function (xhr) { xhr.setRequestHeader('X-WP-Nonce', emTimedCfg.nonce || ''); }
                                     }).done(function () { $row.remove(); }).fail(function () { alert('Could not delete. Please try again.'); });
+                                });
+
+                                // Onboarding sequences (2026-11-22): create, rename, attach to a list, switch on/off, delete.
+                                var emSeqUrl = (emTimedCfg.root || '/wp-json/') + 'em/v1/email-sequences';
+                                function emSeqReload() {
+                                    // Back to the tab the change was made on: Onboarding Emails or Campaigns (2026-12-08).
+                                    var sub = $('.gdc-sub-tabpanel[data-panel="email"] .gdc-subtab.active').data('subtab') === 'campaigns' ? 'campaigns' : 'onboarding';
+                                    window.location.hash = '#tab=email&subtab=' + sub;
+                                    window.location.reload();
+                                }
+                                window.emSeqReload = emSeqReload;
+                                function emSeqError(xhr) {
+                                    alert((xhr && xhr.responseJSON && xhr.responseJSON.message) || 'Could not save. Please try again.');
+                                }
+                                function emSeqSave(fields) {
+                                    return $.ajax({
+                                        url: emSeqUrl,
+                                        method: 'POST',
+                                        contentType: 'application/json',
+                                        beforeSend: function (xhr) { xhr.setRequestHeader('X-WP-Nonce', emTimedCfg.nonce || ''); },
+                                        data: JSON.stringify(fields)
+                                    });
+                                }
+                                $(document).on('click', '#gdc-email-add-sequence', function (e) {
+                                    e.preventDefault();
+                                    var $form = $('.em-seq-new').removeAttr('hidden');
+                                    $form.find('.em-seq-new-name').trigger('focus');
+                                });
+                                function emSeqMsIds($ms) {
+                                    var ids = [];
+                                    $ms.find('input[type="checkbox"]:checked').each(function () {
+                                        var v = parseInt($(this).val(), 10) || 0;
+                                        if (v > 0) { ids.push(v); }
+                                    });
+                                    return ids;
+                                }
+                                function emSeqMsRefresh($ms) {
+                                    var names = [];
+                                    $ms.find('input[type="checkbox"]:checked').each(function () {
+                                        var t = $.trim($(this).closest('.em-seq-ms__opt').find('span').clone().children('small').remove().end().text());
+                                        if (t) { names.push(t); }
+                                    });
+                                    $ms.find('.em-seq-ms__label').text(names.length ? names.join(', ') : 'Choose lists\u2026');
+                                }
+                                $(document).on('click', '.em-seq-ms__btn', function (e) {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    var $ms = $(this).closest('.em-seq-ms'), $pop = $ms.find('.em-seq-ms__pop');
+                                    var opening = $pop.is('[hidden]');
+                                    $('.em-seq-ms__pop').attr('hidden', true);
+                                    $('.em-seq-ms__btn').attr('aria-expanded', 'false');
+                                    if (opening) {
+                                        $pop.removeAttr('hidden');
+                                        $(this).attr('aria-expanded', 'true');
+                                    }
+                                });
+                                $(document).on('click', '.em-seq-ms__pop', function (e) { e.stopPropagation(); });
+                                $(document).on('change', '.em-seq-ms input[type="checkbox"]', function () {
+                                    emSeqMsRefresh($(this).closest('.em-seq-ms'));
+                                });
+                                $(document).on('click', function () {
+                                    $('.em-seq-ms__pop').attr('hidden', true);
+                                    $('.em-seq-ms__btn').attr('aria-expanded', 'false');
+                                });
+                                $(document).on('click', '.em-seq-new-cancel', function () {
+                                    var $f = $('.em-seq-new').attr('hidden', true);
+                                    $f[0].reset();
+                                    emSeqMsRefresh($f.find('.em-seq-new-ms'));
+                                });
+                                $(document).on('submit', '.em-seq-new', function (e) {
+                                    e.preventDefault();
+                                    var $form = $(this), $btn = $form.find('[type="submit"]').prop('disabled', true);
+                                    emSeqSave({ name: $.trim($form.find('.em-seq-new-name').val()), list_ids: emSeqMsIds($form.find('.em-seq-new-ms')) })
+                                        .done(emSeqReload)
+                                        .fail(function (xhr) { $btn.prop('disabled', false); emSeqError(xhr); });
+                                });
+                                // Sequences open and close in place (owner 2026-11-26); the open ones stay open across reloads.
+                                var emSeqOpenKey = 'em-seq-open';
+                                function emSeqOpenIds() { try { return JSON.parse(sessionStorage.getItem(emSeqOpenKey) || '[]') || []; } catch (e) { return []; } }
+                                function emSeqSetOpen($seq, open) {
+                                    $seq.toggleClass('is-open', open).find('> .em-seq__bar').attr('aria-expanded', open ? 'true' : 'false');
+                                    var ids = emSeqOpenIds().filter(function (x) { return x !== String($seq.data('seq-id')); });
+                                    if (open) { ids.push(String($seq.data('seq-id'))); }
+                                    try { sessionStorage.setItem(emSeqOpenKey, JSON.stringify(ids)); } catch (e) {}
+                                }
+                                $(document).on('click', '.em-seq__bar', function () { var $seq = $(this).closest('.em-seq'); emSeqSetOpen($seq, !$seq.hasClass('is-open')); });
+                                emSeqOpenIds().forEach(function (id) { var $s = $('.em-seq[data-seq-id="' + id + '"]'); if ($s.length) { $s.addClass('is-open no-anim').find('> .em-seq__bar').attr('aria-expanded', 'true'); setTimeout(function () { $s.removeClass('no-anim'); }, 50); } });
+                                // Move a sequence into a campaign, or back to Onboarding Emails (2026-12-08).
+                                $(document).on('change', '.em-seq-campaign', function () {
+                                    var $sel = $(this).prop('disabled', true);
+                                    emSeqSave({ id: $sel.closest('.em-seq').data('seq-id'), campaign_id: String($sel.val() || '') })
+                                        .done(emSeqReload)
+                                        .fail(function (xhr) { $sel.prop('disabled', false); emSeqError(xhr); });
+                                });
+                                $(document).on('change', '.em-seq-name', function () {
+                                    var $in = $(this), name = $.trim($in.val());
+                                    if (!name) { return; }
+                                    emSeqSave({ id: $in.closest('.em-seq').data('seq-id'), name: name }).fail(emSeqError);
+                                });
+                                $(document).on('click', '.em-seq-ms__apply', function () {
+                                    var $btn = $(this).prop('disabled', true), $ms = $btn.closest('.em-seq-ms'), $seq = $ms.closest('.em-seq');
+                                    var listIds = emSeqMsIds($ms);
+                                    var fields = { id: $seq.data('seq-id'), list_ids: listIds };
+                                    // No lists: the sequence cannot send, so it is switched off with it.
+                                    if (!listIds.length) { fields.status = 'draft'; }
+                                    emSeqSave(fields).done(emSeqReload).fail(function (xhr) { $btn.prop('disabled', false); emSeqError(xhr); });
+                                });
+                                // Switching on (owner 2026-11-27): new subscribers only, existing on schedule, or send 1st email now.
+                                function emSeqChooseStart($seq) {
+                                    var d = $.Deferred();
+                                    var count = ($seq.find('.em-seq__headline small').text().match(/([\d,]+) subscriber/) || [])[1] || '';
+                                    var $m = $('<div class="em-seq-modal" role="dialog" aria-modal="true"><div class="em-seq-modal__box"><span class="em-sk-eyebrow">Onboarding emails</span><h3>Switch this sequence on?</h3><p>Who should get it?</p>'
+                                        + '<button type="button" class="em-seq-modal__opt" data-v="new"><span><b>Only new subscribers</b><small>People who join the selected list(s) from now on, counting from the day they join.</small></span></button>'
+                                        + '<button type="button" class="em-seq-modal__opt" data-v="all"><span><b>New and existing subscribers (scheduled)</b><small>Also everyone already on the list(s)' + (count ? ' (' + count + ')' : '') + '. They start on the sequence schedule (hourly check).</small></span></button>'
+                                        + '<button type="button" class="em-seq-modal__opt" data-v="all_now"><span><b>New and existing — send 1st email now</b><small>Immediately sends the first email to existing subscribers' + (count ? ' (' + count + ')' : '') + ' right now, then continues the rest on schedule.</small></span></button>'
+                                        + '<button type="button" class="em-seq-modal__cancel">Cancel</button></div></div>').appendTo('body');
+                                    var close = function (v) { $m.remove(); $(document).off('keydown.emseq'); if (v) { d.resolve(v); } else { d.reject(); } };
+                                    $m.on('click', '.em-seq-modal__opt', function () { close($(this).data('v')); });
+                                    $m.on('click', function (e) { if (e.target === this) { close(); } });
+                                    $m.on('click', '.em-seq-modal__cancel', function () { close(); });
+                                    $(document).on('keydown.emseq', function (e) { if (e.key === 'Escape') { close(); } });
+                                    $m.find('.em-seq-modal__opt').first().trigger('focus');
+                                    return d.promise();
+                                }
+                                $(document).on('change', '.em-seq-toggle', function () {
+                                    var $box = $(this), on = $box.is(':checked'), $seq = $box.closest('.em-seq');
+                                    var go = function (fields) {
+                                        emSeqSave(fields).done(emSeqReload).fail(function (xhr) { $box.prop('checked', !on); emSeqError(xhr); });
+                                    };
+                                    if (!on) { go({ id: $seq.data('seq-id'), status: 'draft' }); return; }
+                                    emSeqChooseStart($seq).done(function (v) {
+                                        go({
+                                            id: $seq.data('seq-id'),
+                                            status: 'active',
+                                            include_existing: v === 'all' || v === 'all_now',
+                                            send_first_now: v === 'all_now'
+                                        });
+                                    }).fail(function () { $box.prop('checked', false); });
+                                });
+                                // Emails in a sequence (owner 2026-11-27): drag to reorder; the first counts from subscribing, the
+                                // rest from the email above. Each email keeps its gap when moved; the days are saved together.
+                                function emSeqRecalc($table, save) {
+                                    var total = 0, items = [];
+                                    $table.find('tbody tr[data-timed-id]').each(function (i) {
+                                        var $tr = $(this), gap = Math.max(0, parseInt($tr.find('.em-seq-gap').val(), 10) || 0);
+                                        total = i === 0 ? gap : total + gap;
+                                        $tr.attr('data-days', total).find('.em-seq__abs').text('Day ' + total);
+                                        $tr.find('.em-seq__gaplbl').text(i === 0 ? 'days after subscribing' : 'days after the email above');
+                                        items.push({ id: String($tr.data('timed-id')), days: total });
+                                    });
+                                    if (!save) { return; }
+                                    $.ajax({
+                                        url: emSeqUrl + '/' + encodeURIComponent($table.data('seq-id')) + '/order',
+                                        method: 'POST',
+                                        contentType: 'application/json',
+                                        beforeSend: function (xhr) { xhr.setRequestHeader('X-WP-Nonce', emTimedCfg.nonce || ''); },
+                                        data: JSON.stringify({ items: items })
+                                    }).fail(emSeqError);
+                                }
+                                $(document).on('change', '.em-seq-gap', function () { emSeqRecalc($(this).closest('table'), true); });
+                                var emDrag = null;
+                                $(document).on('dragstart', '.em-seq__emails tr[draggable]', function (e) {
+                                    if ($(e.target).is('input, button, a')) { return; }
+                                    emDrag = this; $(this).addClass('is-dragging');
+                                    try { e.originalEvent.dataTransfer.effectAllowed = 'move'; e.originalEvent.dataTransfer.setData('text/plain', $(this).data('timed-id')); } catch (x) {}
+                                });
+                                $(document).on('dragover', '.em-seq__emails tr[draggable]', function (e) {
+                                    if (!emDrag || emDrag === this || $(this).closest('table')[0] !== $(emDrag).closest('table')[0]) { return; }
+                                    e.preventDefault();
+                                    var r = this.getBoundingClientRect(), after = e.originalEvent.clientY > r.top + r.height / 2;
+                                    $(this).closest('tbody').find('tr').removeClass('is-drop-before is-drop-after');
+                                    $(this).addClass(after ? 'is-drop-after' : 'is-drop-before');
+                                });
+                                $(document).on('drop', '.em-seq__emails tr[draggable]', function (e) {
+                                    if (!emDrag || emDrag === this) { return; }
+                                    e.preventDefault();
+                                    var after = $(this).hasClass('is-drop-after');
+                                    if (after) { $(this).after(emDrag); } else { $(this).before(emDrag); }
+                                    emSeqRecalc($(this).closest('table'), true);
+                                });
+                                $(document).on('dragend', '.em-seq__emails tr[draggable]', function () {
+                                    $(this).removeClass('is-dragging').closest('tbody').find('tr').removeClass('is-drop-before is-drop-after');
+                                    emDrag = null;
+                                });
+                                $(document).on('click', '.em-seq-delete', function () {
+                                    var $seq = $(this).closest('.em-seq');
+                                    if (!window.confirm('Delete this sequence and all of its emails? It stops sending right away.')) { return; }
+                                    $.ajax({
+                                        url: emSeqUrl + '/' + encodeURIComponent($seq.data('seq-id')),
+                                        method: 'DELETE',
+                                        beforeSend: function (xhr) { xhr.setRequestHeader('X-WP-Nonce', emTimedCfg.nonce || ''); }
+                                    }).done(function () { $seq.remove(); }).fail(emSeqError);
                                 });
 
                                 $('.gdc-subtab').on('click', function () {
@@ -868,14 +1030,16 @@ function em_render_email_manager_page()
 
                         <!-- Basic Forms Subtab -->
                         <div class="gdc-subtab-panel" data-subpanel="basic-forms">
-                            <div class="gdc-email-panel">
-                                <div class="gdc-email-panel__header">
-                                    <h3><?php esc_html_e('Standard Forms', 'email-manager'); ?></h3>
-                                    <a href="<?php echo admin_url('post-new.php?post_type=basic_form'); ?>"
-                                        class="button button-primary">
-                                        <span class="dashicons dashicons-plus-alt" style="margin-top: 3px;"></span>
-                                        <?php esc_html_e('Create Form', 'email-manager'); ?>
-                                    </a>
+                            <div class="gdc-email-panel em-sk em-sk--forms">
+                                <div class="gdc-email-panel__header em-sk-head">
+                                    <div class="em-sk-head__text">
+                                        <span class="em-sk-eyebrow"><?php esc_html_e('Forms', 'email-manager'); ?></span>
+                                        <h2 class="em-sk-title"><?php esc_html_e('Forms for any page', 'email-manager'); ?></h2>
+                                        <p class="em-sk-lead"><?php esc_html_e('Each form has its own shortcode. Paste it into a page or post, and what people send shows up under Submissions.', 'email-manager'); ?></p>
+                                    </div>
+                                    <div class="em-sk-head__actions">
+                                        <a href="<?php echo esc_url(admin_url('post-new.php?post_type=basic_form')); ?>" class="em-sk-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><?php esc_html_e('Create Form', 'email-manager'); ?></a>
+                                    </div>
                                 </div>
                                 <div class="gdc-table-wrap">
                                     <table class="widefat striped gdc-list-table">
@@ -883,12 +1047,14 @@ function em_render_email_manager_page()
                                             <tr>
                                                 <th><?php esc_html_e('Title', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Shortcode', 'email-manager'); ?></th>
+                                                <th><?php esc_html_e('Where Implemented', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Date', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Actions', 'email-manager'); ?></th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             <?php
+                                            $em_impl_map = em_get_all_form_implementations();
                                             $basic_forms = get_posts(array('post_type' => 'basic_form', 'numberposts' => -1, 'post_status' => 'publish,draft'));
                                             if ($basic_forms):
                                                 foreach ($basic_forms as $post): ?>
@@ -898,6 +1064,7 @@ function em_render_email_manager_page()
                                                         <td><input type="text" readonly
                                                                 value="[basic_form id='<?php echo esc_attr($post->ID); ?>']"
                                                                 class="gdc-list-code" onclick="this.select();" /></td>
+                                                        <td><?php em_render_form_implementations($post->ID, 'basic_form', $em_impl_map); ?></td>
                                                         <td><?php echo esc_html(get_the_date('', $post->ID)); ?></td>
                                                         <td>
                                                             <a href="<?php echo admin_url('post.php?post=' . $post->ID . '&action=edit'); ?>"
@@ -909,7 +1076,7 @@ function em_render_email_manager_page()
                                                 <?php endforeach;
                                             else: ?>
                                                 <tr>
-                                                    <td colspan="4" class="gdc-list-empty"><?php esc_html_e('No forms yet. Create your first form to get started.', 'email-manager'); ?>
+                                                    <td colspan="5" class="gdc-list-empty"><?php esc_html_e('No forms yet. Create your first form to get started.', 'email-manager'); ?>
                                                     </td>
                                                 </tr>
                                             <?php endif; ?>
@@ -921,9 +1088,13 @@ function em_render_email_manager_page()
 
                         <!-- Submissions Subtab -->
                         <div class="gdc-subtab-panel" data-subpanel="submissions" hidden>
-                            <div class="gdc-email-panel">
-                                <div class="gdc-email-panel__header">
-                                    <h3><?php esc_html_e('Form Submissions', 'email-manager'); ?></h3>
+                            <div class="gdc-email-panel em-sk em-sk--submissions">
+                                <div class="gdc-email-panel__header em-sk-head">
+                                    <div class="em-sk-head__text">
+                                        <span class="em-sk-eyebrow"><?php esc_html_e('Submissions', 'email-manager'); ?></span>
+                                        <h2 class="em-sk-title"><?php esc_html_e('What people sent you', 'email-manager'); ?></h2>
+                                        <p class="em-sk-lead"><?php esc_html_e('The 50 newest submissions, newest first. Open one to see everything that was sent.', 'email-manager'); ?></p>
+                                    </div>
                                 </div>
                                 <div class="gdc-table-wrap">
                                     <table class="widefat striped">
@@ -931,6 +1102,7 @@ function em_render_email_manager_page()
                                             <tr>
                                                 <th><?php esc_html_e('Submission Title', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Form', 'email-manager'); ?></th>
+                                                <th><?php esc_html_e('Submitted On', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Date Received', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Actions', 'email-manager'); ?></th>
                                             </tr>
@@ -944,14 +1116,28 @@ function em_render_email_manager_page()
                                                     $form_title = $form_id ? get_the_title($form_id) : 'Unknown Form';
                                                     $sub_data = get_post_meta($post->ID, '_chat_submission_data', true);
                                                     $json_data = wp_json_encode($sub_data ?: array());
+                                                    $src = em_get_submission_source($post->ID);
                                                     ?>
                                                     <tr>
                                                         <td><strong><?php echo esc_html($post->post_title); ?></strong></td>
                                                         <td><?php echo esc_html($form_title); ?></td>
+                                                        <td>
+                                                            <?php if (!empty($src['label'])): ?>
+                                                                <?php if (!empty($src['url'])): ?>
+                                                                    <a href="<?php echo esc_url($src['url']); ?>" target="_blank" rel="noopener noreferrer" class="em-impl-pill"><?php echo esc_html($src['label']); ?></a>
+                                                                <?php else: ?>
+                                                                    <span class="em-impl-pill"><?php echo esc_html($src['label']); ?></span>
+                                                                <?php endif; ?>
+                                                            <?php else: ?>
+                                                                <span class="em-cf-muted">—</span>
+                                                            <?php endif; ?>
+                                                        </td>
                                                         <td><?php echo esc_html(get_the_date('', $post->ID)); ?></td>
                                                         <td>
                                                             <button type="button" class="button button-small gdc-view-submission-btn"
                                                                 data-title="<?php echo esc_attr($post->post_title); ?>"
+                                                                data-source-label="<?php echo esc_attr($src['label']); ?>"
+                                                                data-source-url="<?php echo esc_attr($src['url']); ?>"
                                                                 data-submission="<?php echo esc_attr($json_data); ?>">
                                                                 <?php esc_html_e('View Data', 'email-manager'); ?>
                                                             </button>
@@ -960,7 +1146,7 @@ function em_render_email_manager_page()
                                                 <?php endforeach;
                                             else: ?>
                                                 <tr>
-                                                    <td colspan="4">
+                                                    <td colspan="5">
                                                         <?php esc_html_e('No submissions found.', 'email-manager'); ?></td>
                                                 </tr>
                                             <?php endif; ?>
@@ -984,6 +1170,8 @@ function em_render_email_manager_page()
                                     $('.gdc-view-submission-btn').on('click', function() {
                                         var rawData = $(this).attr('data-submission');
                                         var title = $(this).attr('data-title');
+                                        var srcLabel = $(this).attr('data-source-label') || '';
+                                        var srcUrl = $(this).attr('data-source-url') || '';
                                         var data;
 
                                         try {
@@ -994,6 +1182,11 @@ function em_render_email_manager_page()
 
                                         $('#gdc-submission-modal-title').text(title);
                                         var contentHtml = '';
+                                        if (srcLabel) {
+                                            var srcSafe = $('<div>').text(srcLabel).html();
+                                            var srcInner = srcUrl ? '<a href="' + $('<div>').text(srcUrl).html() + '" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;text-decoration:underline;">' + srcSafe + '</a>' : srcSafe;
+                                            contentHtml += '<div style="margin-bottom:16px; padding:10px 14px; background: rgba(99,102,241,0.12); border: 1px solid rgba(99,102,241,0.3); border-radius:10px; font-size:0.85rem; color:#cbd5e1;"><strong style="color:#a5b4fc;text-transform:uppercase;letter-spacing:0.06em;font-size:0.72rem;margin-right:8px;">Submitted on</strong>' + srcInner + '</div>';
+                                        }
                                         
                                         if (data && typeof data === 'object' && Object.keys(data).length > 0) {
                                             $.each(data, function(key, val) {
@@ -1057,24 +1250,25 @@ function em_render_email_manager_page()
 
                             <!-- Flows subtab (the ONLY visible Chatflows content) -->
                             <div class="gdc-subtab-panel" data-subpanel="cf-flows">
-                                <div class="gdc-email-panel em-reveal" style="--em-i:0;">
-                                    <div class="gdc-email-panel__header">
-                                        <h3><?php esc_html_e('Chatflows', 'email-manager'); ?></h3>
-                                        <div class="gdc-email-search em-cf-list-search">
-                                            <label class="screen-reader-text" for="em-cf-list-search"><?php esc_html_e('Search chatflows', 'email-manager'); ?></label>
-                                            <input type="search" id="em-cf-list-search" autocomplete="off" placeholder="<?php esc_attr_e('Search chatflows…', 'email-manager'); ?>" />
+                                <div class="gdc-email-panel em-reveal em-sk em-sk--chatflows" style="--em-i:0;">
+                                    <div class="gdc-email-panel__header em-sk-head">
+                                        <div class="em-sk-head__text">
+                                            <span class="em-sk-eyebrow"><?php esc_html_e('Chatflows', 'email-manager'); ?></span>
+                                            <h2 class="em-sk-title"><?php esc_html_e('Forms that feel like a chat', 'email-manager'); ?></h2>
+                                            <p class="em-sk-lead"><?php esc_html_e('A chatflow asks one question at a time. Place it on a page, try it with Test, and see every completed run.', 'email-manager'); ?></p>
                                         </div>
-                                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                        <div class="em-sk-head__actions">
+                                            <div class="gdc-email-search em-cf-list-search em-sk-search">
+                                                <label class="screen-reader-text" for="em-cf-list-search"><?php esc_html_e('Search chatflows', 'email-manager'); ?></label>
+                                                <input type="search" id="em-cf-list-search" autocomplete="off" placeholder="<?php esc_attr_e('Search chatflows…', 'email-manager'); ?>" />
+                                            </div>
                                             <?php if (current_user_can('manage_options') && class_exists('EM_Email_SMTP')) : ?>
-                                                <button type="button" class="button" data-em-recaptcha-open>
-                                                    <span class="dashicons dashicons-shield" style="margin-top: 3px;"></span>
+                                                <button type="button" class="em-sk-btn em-sk-btn--ghost" data-em-recaptcha-open>
+                                                    <span class="dashicons dashicons-shield" aria-hidden="true"></span>
                                                     <?php esc_html_e('reCAPTCHA Settings', 'email-manager'); ?>
                                                 </button>
                                             <?php endif; ?>
-                                            <a href="<?php echo admin_url('post-new.php?post_type=chat_form'); ?>" class="button button-primary">
-                                                <span class="dashicons dashicons-plus-alt" style="margin-top: 3px;"></span>
-                                                <?php esc_html_e('Create Chatflow', 'email-manager'); ?>
-                                            </a>
+                                            <a href="<?php echo esc_url(admin_url('post-new.php?post_type=chat_form')); ?>" class="em-sk-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><?php esc_html_e('Create Chatflow', 'email-manager'); ?></a>
                                         </div>
                                     </div>
                                     <?php if (class_exists('EM_Email_SMTP')) EM_Email_SMTP::render_recaptcha_modal(); ?>
@@ -1198,9 +1392,9 @@ function em_render_email_manager_page()
                                     // ── The front-end mini chat runs on THIS admin page for the
                                     //    Test column (same handles inject_widgets_admin uses, so
                                     //    no duplicate loads when a widget already targets admin).
-                                    wp_enqueue_style('chat_forms_frontend_css', EMAIL_MANAGER_URL . 'assets/forms/chat-frontend.css', array(), '1.3.2', 'all');
+                                    wp_enqueue_style('chat_forms_frontend_css', EMAIL_MANAGER_URL . 'assets/forms/chat-frontend.css', array(), '1.3.5', 'all');
                                     wp_enqueue_style('chat_forms_widget_launcher_css', EMAIL_MANAGER_URL . 'assets/forms/chat-widget-launcher.css', array('chat_forms_frontend_css'), '1.3.0', 'all');
-                                    wp_enqueue_script('chat_forms_frontend_js', EMAIL_MANAGER_URL . 'assets/forms/chat-frontend.js', array('jquery'), '1.10', true);
+                                    wp_enqueue_script('chat_forms_frontend_js', EMAIL_MANAGER_URL . 'assets/forms/chat-frontend.js', array('jquery'), '1.15', true);
                                     wp_enqueue_script('chat_forms_widget_launcher_js', EMAIL_MANAGER_URL . 'assets/forms/chat-widget-launcher.js', array('jquery', 'chat_forms_frontend_js'), '1.0.0', true);
                                     $em_cf_cu = wp_get_current_user();
                                     wp_localize_script('chat_forms_frontend_js', 'chatFormsPublic', array(
@@ -1227,6 +1421,7 @@ function em_render_email_manager_page()
                                             <thead>
                                                 <tr>
                                                     <th><?php esc_html_e('Title', 'email-manager'); ?></th>
+                                                    <th><?php esc_html_e('Where Implemented', 'email-manager'); ?></th>
                                                     <th><?php esc_html_e('Runs', 'email-manager'); ?></th>
                                                     <th><?php esc_html_e('Test', 'email-manager'); ?></th>
                                                     <th><?php esc_html_e('Actions', 'email-manager'); ?></th>
@@ -1235,6 +1430,9 @@ function em_render_email_manager_page()
                                             </thead>
                                             <tbody>
                                                 <?php
+                                                if (!isset($em_impl_map)) {
+                                                    $em_impl_map = em_get_all_form_implementations();
+                                                }
                                                 $chat_forms = get_posts(array('post_type' => 'chat_form', 'numberposts' => -1, 'post_status' => 'publish,draft'));
                                                 if ($chat_forms):
                                                     foreach ($chat_forms as $i => $post):
@@ -1263,6 +1461,7 @@ function em_render_email_manager_page()
                                                 ?>
                                                         <tr class="em-row em-cf-list-row" style="--em-i:<?php echo (int) $i; ?>;" data-cf-title="<?php echo esc_attr(strtolower($post->post_title)); ?>">
                                                             <td><strong><?php echo esc_html($post->post_title); ?></strong></td>
+                                                            <td><?php em_render_form_implementations($post->ID, 'chat_form', $em_impl_map); ?></td>
                                                             <td>
                                                                 <button type="button" class="button button-small em-cf-runs-btn"
                                                                     data-cf-runs="<?php echo esc_attr($post->ID); ?>"
@@ -1298,11 +1497,11 @@ function em_render_email_manager_page()
                                                     <?php endforeach;
                                                 else: ?>
                                                     <tr>
-                                                        <td colspan="5"><?php esc_html_e('No chatflows found.', 'email-manager'); ?></td>
+                                                        <td colspan="6"><?php esc_html_e('No chatflows found.', 'email-manager'); ?></td>
                                                     </tr>
                                                 <?php endif; ?>
                                                 <tr class="em-cf-list-nomatch" hidden>
-                                                    <td colspan="5"><?php esc_html_e('No chatflows match your search.', 'email-manager'); ?></td>
+                                                    <td colspan="6"><?php esc_html_e('No chatflows match your search.', 'email-manager'); ?></td>
                                                 </tr>
                                             </tbody>
                                         </table>
@@ -1323,24 +1522,34 @@ function em_render_email_manager_page()
                                         </div>
                                     </div>
                                     <style>
-                                        .em-cf-runs-modal { position: fixed; inset: 0; z-index: 100100; display: flex; align-items: center; justify-content: center; padding: 24px; }
-                                        .em-cf-runs-modal[hidden] { display: none; }
-                                        .em-cf-runs-backdrop { position: absolute; inset: 0; background: rgba(2,6,23,.8); backdrop-filter: blur(5px); }
-                                        .em-cf-runs-dialog { position: relative; width: min(640px, 100%); max-height: 82vh; display: flex; flex-direction: column; background: #0a1019; border: 1px solid rgba(125,211,252,.25); border-radius: 16px; box-shadow: 0 50px 140px rgba(0,0,0,.6); }
-                                        .em-cf-runs-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid rgba(125,211,252,.14); }
+                                        .em-impl-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+                                        .em-impl-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; line-height: 1.4; font-weight: 500; background: rgba(99,102,241,.14); border: 1px solid rgba(129,140,248,.3); color: #c7d2fe; text-decoration: none; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                                        a.em-impl-pill:hover { background: rgba(99,102,241,.28); color: #fff; border-color: rgba(129,140,248,.6); }
+                                        .em-impl-pill--agent { background: rgba(16,185,129,.12); border-color: rgba(52,211,153,.3); color: #a7f3d0; }
+                                        .em-impl-pill--widget { background: rgba(14,165,233,.12); border-color: rgba(56,189,248,.3); color: #bae6fd; }
+                                        .em-cf-runs-modal { position: fixed; inset: 0; z-index: 100100; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; }
+                                        .em-cf-runs-modal[hidden] { display: none !important; }
+                                        .em-cf-runs-backdrop { position: absolute; inset: 0; background: rgba(2,6,23,.8); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+                                        .em-cf-runs-dialog { position: relative; width: min(640px, 100%); max-height: 82vh; display: flex; flex-direction: column; overflow: hidden; background: #0a1019; border: 1px solid rgba(125,211,252,.25); border-radius: 16px; box-shadow: 0 50px 140px rgba(0,0,0,.6); }
+                                        .em-cf-runs-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid rgba(125,211,252,.14); flex-shrink: 0; }
                                         .em-cf-runs-head h3 { margin: 0; color: #f8fafc; font-size: 15px; }
-                                        .em-cf-runs-x { background: rgba(15,23,42,.85); color: #f1f5f9; border: 1px solid rgba(148,163,184,.3); border-radius: 999px; width: 30px; height: 30px; font-size: 18px; line-height: 1; cursor: pointer; }
-                                        .em-cf-runs-body { padding: 16px 20px; overflow-y: auto; }
-                                        .em-cf-muted { color: #94a3b8; font-size: 13px; }
-                                        .em-cf-run-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; background: rgba(2,6,23,.5); border: 1px solid rgba(125,211,252,.14); border-radius: 12px; cursor: pointer; color: #cbd5e1; }
+                                        .em-cf-runs-x { background: rgba(15,23,42,.85); color: #f1f5f9; border: 1px solid rgba(148,163,184,.3); border-radius: 999px; width: 30px; height: 30px; font-size: 18px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+                                        .em-cf-runs-body { padding: 18px 20px; overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0; }
+                                        .em-cf-muted { color: #94a3b8; font-size: 13px; margin: 0; }
+                                        .em-cf-run-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; background: rgba(2,6,23,.5); border: 1px solid rgba(125,211,252,.14); border-radius: 12px; cursor: pointer; color: #cbd5e1; box-sizing: border-box; }
                                         .em-cf-run-row:hover { border-color: rgba(125,211,252,.4); }
-                                        .em-cf-run-row img { width: 34px; height: 34px; border-radius: 999px; background: rgba(125,211,252,.1); }
+                                        .em-cf-run-row img { width: 34px; height: 34px; border-radius: 999px; background: rgba(125,211,252,.1); object-fit: cover; flex-shrink: 0; }
                                         .em-cf-run-row strong { color: #f1f5f9; display: block; }
-                                        .em-cf-run-row small { color: #64748b; }
-                                        .em-cf-run-row .em-cf-run-go { margin-left: auto; color: #7dd3fc; font-size: 12px; white-space: nowrap; }
-                                        .em-cf-bubble { max-width: 85%; padding: 10px 14px; border-radius: 14px; margin: 8px 0; font-size: 13px; line-height: 1.5; }
-                                        .em-cf-bubble.is-q { background: rgba(125,211,252,.1); border: 1px solid rgba(125,211,252,.2); color: #e2e8f0; margin-right: auto; }
-                                        .em-cf-bubble.is-a { background: rgba(99,102,241,.18); border: 1px solid rgba(99,102,241,.35); color: #f1f5f9; margin-left: auto; }
+                                        .em-cf-run-row small { color: #64748b; display: block; }
+                                        .em-cf-run-row .em-cf-run-go { margin-left: auto; color: #7dd3fc; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
+                                        .em-cf-run-detail { display: flex; flex-direction: column; gap: 10px; }
+                                        .em-cf-run-detail[hidden] { display: none !important; }
+                                        .em-cf-back-btn { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(30,41,59,.8); color: #e2e8f0; border: 1px solid rgba(148,163,184,.28); cursor: pointer; }
+                                        .em-cf-back-btn:hover { background: rgba(51,65,85,.9); color: #fff; }
+                                        .em-cf-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid rgba(148,163,184,.14); color: #94a3b8; font-size: 12.5px; }
+                                        .em-cf-bubble { max-width: 85%; padding: 10px 14px; border-radius: 14px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; box-sizing: border-box; }
+                                        .em-cf-bubble.is-q { background: rgba(125,211,252,.1); border: 1px solid rgba(125,211,252,.2); color: #e2e8f0; align-self: flex-start; border-bottom-left-radius: 4px; }
+                                        .em-cf-bubble.is-a { background: rgba(99,102,241,.2); border: 1px solid rgba(99,102,241,.38); color: #f8fafc; align-self: flex-end; border-bottom-right-radius: 4px; }
                                     </style>
                                     <script>
                                     (function ($) {
@@ -1352,16 +1561,16 @@ function em_render_email_manager_page()
                                             var $btn = $('.chat-widget-launcher[data-form-id="' + id + '"] .chat-widget-launcher__btn').first();
                                             if ($btn.length) { $btn.trigger('click'); }
                                         });
-                                        var $modal = $('#em-cf-runs-modal');
+                                        var $modal = $('#em-cf-runs-modal').appendTo('body');
                                         function openM() { $modal.removeAttr('hidden'); }
                                         function closeM() { $modal.attr('hidden', 'hidden'); }
                                         $modal.on('click', '[data-cf-close]', closeM);
-                                        $(document).on('keydown', function (e) { if (e.key === 'Escape') { closeM(); } });
+                                        $(document).on('keydown', function (e) { if (e.key === 'Escape' && !$modal.is('[hidden]')) { closeM(); } });
                                         function escT(s) { return $('<i>').text(s == null ? '' : String(s)).html(); }
                                         $(document).on('click', '.em-cf-runs-btn', function () {
                                             var id = $(this).attr('data-cf-runs');
                                             $modal.find('[data-cf-runs-title]').text($(this).closest('tr').find('td:first strong').text());
-                                            $modal.find('[data-cf-run-detail]').attr('hidden', 'hidden');
+                                            $modal.find('[data-cf-run-detail]').attr('hidden', 'hidden').addClass('em-cf-run-detail');
                                             var $list = $modal.find('[data-cf-runs-list]').removeAttr('hidden').html('<p class="em-cf-muted"><?php echo esc_js(__('Loading…', 'email-manager')); ?></p>');
                                             openM();
                                             $.post(ajaxurl, { action: 'em_cf_runs_list', nonce: nonce, form_id: id }, function (resp) {
@@ -1369,9 +1578,10 @@ function em_render_email_manager_page()
                                                 var rows = (resp.data && resp.data.runs) || [];
                                                 if (!rows.length) { $list.html('<p class="em-cf-muted"><?php echo esc_js(__('No completed runs yet.', 'email-manager')); ?></p>'); return; }
                                                 $list.html(rows.map(function (r) {
+                                                    var meta = escT(r.date) + (r.source_label ? ' · ' + escT(r.source_label) : '');
                                                     return '<button type="button" class="em-cf-run-row" data-sub="' + parseInt(r.id, 10) + '">'
                                                         + '<img src="' + escT(r.avatar) + '" alt="" />'
-                                                        + '<span><strong>' + escT(r.member) + '</strong><small>' + escT(r.date) + '</small></span>'
+                                                        + '<span><strong>' + escT(r.member) + '</strong><small>' + meta + '</small></span>'
                                                         + '<span class="em-cf-run-go"><?php echo esc_js(__('View transcript →', 'email-manager')); ?></span>'
                                                         + '</button>';
                                                 }).join(''));
@@ -1380,12 +1590,18 @@ function em_render_email_manager_page()
                                         $modal.on('click', '.em-cf-run-row', function () {
                                             var sid = $(this).attr('data-sub');
                                             $modal.find('[data-cf-runs-list]').attr('hidden', 'hidden');
-                                            var $det = $modal.find('[data-cf-run-detail]').removeAttr('hidden').html('<p class="em-cf-muted"><?php echo esc_js(__('Loading transcript…', 'email-manager')); ?></p>');
+                                            var $det = $modal.find('[data-cf-run-detail]').addClass('em-cf-run-detail').removeAttr('hidden').html('<p class="em-cf-muted"><?php echo esc_js(__('Loading transcript…', 'email-manager')); ?></p>');
                                             $.post(ajaxurl, { action: 'em_cf_run_detail', nonce: nonce, submission_id: sid }, function (resp) {
                                                 if (!resp || !resp.success) { $det.html('<p class="em-cf-muted"><?php echo esc_js(__('Could not load the transcript.', 'email-manager')); ?></p>'); return; }
                                                 var d = resp.data || {};
-                                                var out = '<button type="button" class="button button-small" data-cf-back><?php echo esc_js(__('← Back to runs', 'email-manager')); ?></button>'
-                                                    + '<p class="em-cf-muted" style="margin:10px 0;">' + escT((d.member || '') + ' · ' + (d.date || '')) + '</p>';
+                                                var srcHtml = '';
+                                                if (d.source_label) {
+                                                    srcHtml = d.source_url
+                                                        ? '<a class="em-impl-pill" href="' + escT(d.source_url) + '" target="_blank" rel="noopener noreferrer">' + escT(d.source_label) + '</a>'
+                                                        : '<span class="em-impl-pill">' + escT(d.source_label) + '</span>';
+                                                }
+                                                var out = '<button type="button" class="em-cf-back-btn" data-cf-back><?php echo esc_js(__('← Back to runs', 'email-manager')); ?></button>'
+                                                    + '<div class="em-cf-detail-meta"><span>' + escT((d.member || '') + ' · ' + (d.date || '')) + '</span>' + srcHtml + '</div>';
                                                 (d.rows || []).forEach(function (r) {
                                                     if (r.q) { out += '<div class="em-cf-bubble is-q">' + escT(r.q) + '</div>'; }
                                                     out += '<div class="em-cf-bubble is-a">' + escT(r.a) + '</div>';
@@ -1451,6 +1667,159 @@ function em_render_email_manager_page()
 }
 
 
+/** Scan pages/posts/personas once per request for where each basic_form / chat_form is placed. */
+function em_get_all_form_implementations()
+{
+    global $wpdb;
+    $map = array();
+    $posts = $wpdb->get_results(
+        "SELECT ID, post_title, post_type, post_status, post_content
+         FROM {$wpdb->posts}
+         WHERE post_status IN ('publish','private','draft')
+           AND post_type NOT IN ('revision','nav_menu_item','chat_form','basic_form','chat_submission')
+           AND (post_content LIKE '%[basic_form%' OR post_content LIKE '%[chat_form%')"
+    );
+    foreach ((array) $posts as $p) {
+        if (preg_match_all('/\[(basic_form|chat_form)\b[^\]]*\bid=["\']?(\d+)["\']?/i', (string) $p->post_content, $m, PREG_SET_ORDER)) {
+            $seen = array();
+            foreach ($m as $hit) {
+                $fid = (int) $hit[2];
+                if (!$fid || isset($seen[$fid])) continue;
+                $seen[$fid] = true;
+                $title = $p->post_title !== '' ? $p->post_title : ('#' . $p->ID);
+                $map[$fid][] = array(
+                    'kind'  => 'page',
+                    'label' => $title . ($p->post_status === 'draft' ? ' (Draft)' : ''),
+                    'url'   => $p->post_status === 'publish' ? get_permalink($p->ID) : get_edit_post_link($p->ID, 'raw'),
+                );
+            }
+        }
+    }
+    $personas = get_posts(array(
+        'post_type'   => 'em_persona',
+        'numberposts' => -1,
+        'post_status' => 'publish,draft',
+        'meta_key'    => '_em_persona_main_chatflow_id',
+    ));
+    foreach ((array) $personas as $per) {
+        $fid = (int) get_post_meta($per->ID, '_em_persona_main_chatflow_id', true);
+        if ($fid > 0) {
+            $map[$fid][] = array(
+                'kind'  => 'agent',
+                'label' => sprintf(__('Agent: %s', 'email-manager'), $per->post_title ?: ('#' . $per->ID)),
+                'url'   => '',
+            );
+        }
+    }
+    return $map;
+}
+
+/** Render compact implementation badges/links for a form or chatflow row. */
+function em_render_form_implementations($form_id, $post_type, $map)
+{
+    $items = isset($map[$form_id]) ? $map[$form_id] : array();
+    if ('chat_form' === $post_type) {
+        $mode = get_post_meta($form_id, '_chat_form_display_mode', true);
+        if (in_array($mode, array('widget', 'both'), true)) {
+            $fe = get_post_meta($form_id, '_chat_form_widget_pages_frontend', true);
+            $fe_labels = array(
+                'all'      => __('Widget: All public pages', 'email-manager'),
+                'home'     => __('Widget: Home / Blog', 'email-manager'),
+                'archive'  => __('Widget: Archives', 'email-manager'),
+                'singular' => __('Widget: All posts & pages', 'email-manager'),
+            );
+            foreach ((array) $fe as $p) {
+                $k = (string) $p;
+                if (isset($fe_labels[$k])) {
+                    $items[] = array('kind' => 'widget', 'label' => $fe_labels[$k], 'url' => '');
+                } elseif (ctype_digit($k) && (int) $k > 0) {
+                    $pid = (int) $k;
+                    $items[] = array('kind' => 'widget', 'label' => __('Widget: ', 'email-manager') . (get_the_title($pid) ?: '#' . $pid), 'url' => get_permalink($pid));
+                }
+            }
+            $ad = get_post_meta($form_id, '_chat_form_widget_pages_admin', true);
+            foreach ((array) $ad as $a) {
+                if ($a !== '') {
+                    $items[] = array('kind' => 'widget', 'label' => __('Admin: ', 'email-manager') . $a, 'url' => '');
+                }
+            }
+        }
+        $bot_agent_id = (int) get_post_meta($form_id, '_chat_form_bot_agent_id', true);
+        if ($bot_agent_id > 0) {
+            $au = get_userdata($bot_agent_id);
+            if ($au) {
+                $items[] = array('kind' => 'agent', 'label' => sprintf(__('Agent Chat: %s', 'email-manager'), $au->display_name), 'url' => '');
+            }
+        }
+    }
+    if (empty($items)) {
+        echo '<span class="em-cf-muted">' . esc_html__('Not placed yet', 'email-manager') . '</span>';
+        return;
+    }
+    echo '<div class="em-impl-list">';
+    foreach ($items as $it) {
+        $cls = 'em-impl-pill' . ($it['kind'] === 'agent' ? ' em-impl-pill--agent' : ($it['kind'] === 'widget' ? ' em-impl-pill--widget' : ''));
+        if (!empty($it['url'])) {
+            echo '<a class="' . esc_attr($cls) . '" href="' . esc_url($it['url']) . '" target="_blank" rel="noopener noreferrer">' . esc_html($it['label']) . '</a>';
+        } else {
+            echo '<span class="' . esc_attr($cls) . '">' . esc_html($it['label']) . '</span>';
+        }
+    }
+    echo '</div>';
+}
+
+/** Return {type, label, url} for where a chat_submission was submitted. */
+function em_get_submission_source($submission_id)
+{
+    $type  = (string) get_post_meta($submission_id, '_chat_submission_source_type', true);
+    $label = (string) get_post_meta($submission_id, '_chat_submission_source_label', true);
+    $url   = (string) get_post_meta($submission_id, '_chat_submission_source_url', true);
+    $pid   = (int) get_post_meta($submission_id, '_chat_submission_source_post_id', true);
+    if ($pid > 0 && $label === '') {
+        $label = get_the_title($pid);
+    }
+    if ($pid > 0 && $url === '') {
+        $url = (string) get_permalink($pid);
+    }
+    return array('type' => $type, 'label' => $label, 'url' => $url);
+}
+
+/** Format raw JSON answers (e.g. account registration) into readable text for transcripts. */
+function em_format_cf_answer($raw)
+{
+    $str = is_scalar($raw) ? (string) $raw : wp_json_encode($raw);
+    $trim = trim($str);
+    if ($trim !== '' && ($trim[0] === '{' || $trim[0] === '[')) {
+        $dec = json_decode($trim, true);
+        if (is_array($dec)) {
+            if (isset($dec['action'])) {
+                if ($dec['action'] === 'registered') {
+                    $u = $dec['username'] ?? '';
+                    $e = $dec['email'] ?? '';
+                    return trim(sprintf(__('Registered account: %s', 'email-manager'), $u . ($e ? " ($e)" : '')));
+                }
+                if ($dec['action'] === 'logged_in') {
+                    $u = $dec['username'] ?? ($dec['email'] ?? '');
+                    return trim(sprintf(__('Signed in: %s', 'email-manager'), $u));
+                }
+            }
+            $lines = array();
+            foreach ($dec as $k => $v) {
+                $val = is_scalar($v) ? (string) $v : wp_json_encode($v);
+                if (is_string($k)) {
+                    $lines[] = ucwords(str_replace('_', ' ', $k)) . ': ' . $val;
+                } else {
+                    $lines[] = $val;
+                }
+            }
+            if ($lines) {
+                return implode("\n", $lines);
+            }
+        }
+    }
+    return $str;
+}
+
 // ─── Chatflows → Flows: Runs popup data (completed submissions + transcript) ──
 add_action('wp_ajax_em_cf_runs_list', 'em_cf_runs_list_ajax');
 function em_cf_runs_list_ajax()
@@ -1471,11 +1840,14 @@ function em_cf_runs_list_ajax()
     $out = array();
     foreach ($subs as $s) {
         $u = $s->post_author ? get_userdata((int) $s->post_author) : null;
+        $src = em_get_submission_source($s->ID);
         $out[] = array(
-            'id'     => (int) $s->ID,
-            'date'   => get_the_date('M j, Y H:i', $s),
-            'member' => $u ? (string) $u->display_name : __('Guest visitor', 'email-manager'),
-            'avatar' => $u ? get_avatar_url($u->ID, array('size' => 48)) : '',
+            'id'           => (int) $s->ID,
+            'date'         => get_the_date('M j, Y H:i', $s),
+            'member'       => $u ? (string) $u->display_name : __('Guest visitor', 'email-manager'),
+            'avatar'       => $u ? get_avatar_url($u->ID, array('size' => 48)) : '',
+            'source_label' => $src['label'],
+            'source_url'   => $src['url'],
         );
     }
     wp_send_json_success(array('runs' => $out));
@@ -1498,22 +1870,29 @@ function em_cf_run_detail_ajax()
         foreach ($data as $k => $v) {
             if (is_array($v) && (isset($v['question']) || isset($v['answer']))) {
                 $ans = isset($v['answer']) ? $v['answer'] : '';
-                $rows[] = array(
-                    'q' => (string) ($v['question'] ?? ''),
-                    'a' => is_scalar($ans) ? (string) $ans : wp_json_encode($ans),
-                );
+                $q   = (string) ($v['question'] ?? '');
+                $a   = em_format_cf_answer($ans);
+                if ($q === '' && strpos($a, 'Registered account:') === 0) {
+                    $q = __('Account Registration', 'email-manager');
+                }
+                $rows[] = array('q' => $q, 'a' => $a);
             } else {
-                $rows[] = array(
-                    'q' => is_string($k) ? $k : '',
-                    'a' => is_scalar($v) ? (string) $v : wp_json_encode($v),
-                );
+                $q = is_string($k) ? $k : '';
+                $a = em_format_cf_answer($v);
+                if ($q === '' && strpos($a, 'Registered account:') === 0) {
+                    $q = __('Account Registration', 'email-manager');
+                }
+                $rows[] = array('q' => $q, 'a' => $a);
             }
         }
     }
     $u = $sub->post_author ? get_userdata((int) $sub->post_author) : null;
+    $src = em_get_submission_source($sid);
     wp_send_json_success(array(
-        'member' => $u ? (string) $u->display_name : __('Guest visitor', 'email-manager'),
-        'date'   => get_the_date('M j, Y H:i', $sub),
-        'rows'   => $rows,
+        'member'       => $u ? (string) $u->display_name : __('Guest visitor', 'email-manager'),
+        'date'         => get_the_date('M j, Y H:i', $sub),
+        'source_label' => $src['label'],
+        'source_url'   => $src['url'],
+        'rows'         => $rows,
     ));
 }

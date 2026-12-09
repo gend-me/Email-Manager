@@ -242,13 +242,14 @@ class EM_Email_Logs
                 height: auto !important;
             }
         </style>
-        <div class="gdc-email-panel">
-            <h3>
-                <?php esc_html_e('Email Logs', 'email-manager'); ?>
-            </h3>
-            <p class="description">
-                <?php esc_html_e('The 20 most recent logged emails.', 'email-manager'); ?>
-            </p>
+        <div class="gdc-email-panel em-sk em-sk--logs">
+            <div class="gdc-email-panel__header em-sk-head">
+                <div class="em-sk-head__text">
+                    <span class="em-sk-eyebrow"><?php esc_html_e('Logs', 'email-manager'); ?></span>
+                    <h2 class="em-sk-title"><?php esc_html_e('Every email your site sent', 'email-manager'); ?></h2>
+                    <p class="em-sk-lead"><?php esc_html_e('The 20 most recent emails, newest first. Open one to see it exactly as it was sent.', 'email-manager'); ?></p>
+                </div>
+            </div>
 
             <?php
             $logs = get_posts([

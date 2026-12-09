@@ -179,7 +179,7 @@ function em_member_apps_content()
 // The profile menu swaps pages without a reload (gdc-nav-pjax), so the button handler is delegated from the document
 // and printed on every page of the member's own profile.
 add_action('wp_footer', function () {
-    if (!function_exists('bp_is_user') || !bp_is_user() || !bp_is_my_profile()) return;
+    if (empty($GLOBALS['em_member_apps_status_used']) && (!function_exists('bp_is_user') || !bp_is_user() || !bp_is_my_profile())) return;
     ?>
     <script id="em-member-apps-js">(function () {
         if (window.emMemberApps) return; window.emMemberApps = 1;
@@ -294,7 +294,7 @@ function em_member_apps_bar($uid)
             </div>
             <div class="em-ma-bar__acts">
                 <a class="em-ma-bar__link" href="<?php echo esc_url(em_member_apps_url($uid)); ?>"><?php esc_html_e('See checklist', 'email-manager'); ?></a>
-                <button type="button" class="em-ma-btn" data-em-ma-submit="<?php echo (int) $app['id']; ?>"><?php echo esc_html($label); ?></button>
+                <a class="em-ma-btn" href="<?php echo esc_url( em_member_apps_url( $uid ) ); ?>"><?php echo esc_html($label); ?></a>
             </div>
             <button type="button" class="em-ma-bar__x" data-em-ma-bar-x aria-label="<?php esc_attr_e('Minimise', 'email-manager'); ?>">&minus;</button>
             <p class="em-ma-msg" data-em-ma-msg aria-live="polite"></p>
@@ -307,27 +307,55 @@ function em_member_apps_bar($uid)
         if (!bar) return;
         var K = 'em-ma-bar-min';
         function sync() { document.documentElement.classList.toggle('em-ma-bar-on', !bar.classList.contains('is-min')); }
-        // Scroll to "Where each application stands" once the Applications section is showing (the profile opens it from #applications).
-        function toSection(tries) {
-            var sec = document.querySelector('section.em-ma');
-            if (sec && sec.offsetParent !== null) {
-                var y = sec.getBoundingClientRect().top + window.pageYOffset - 90;
+        function panelFor(key) {
+            if (key === 'portfolio') key = 'media';
+            if (key === 'applications') {
+                return document.querySelector('section.em-ma') || document.querySelector('[data-gs-ov-panel="applications"]');
+            }
+            return document.querySelector('[data-gs-ov-panel="' + key + '"]');
+        }
+        function toPanel(key, tries) {
+            var el = panelFor(key);
+            if (el && el.offsetParent !== null) {
+                var pad = !bar.classList.contains('is-min') ? (bar.getBoundingClientRect().bottom + 14) : 20;
+                var y = el.getBoundingClientRect().top + window.pageYOffset - pad;
                 window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
                 return;
             }
-            if (tries > 0) setTimeout(function () { toSection(tries - 1); }, 200);
+            if (tries > 0) setTimeout(function () { toPanel(key, tries - 1); }, 150);
         }
-        var link = bar.querySelector('.em-ma-bar__link');
-        if (link) link.addEventListener('click', function (e) {
-            if (!document.querySelector('section.em-ma')) return;   // not on the Overview page: load it (the hash scrolls on arrival)
-            e.preventDefault();
-            var tab = document.querySelector('a[href$="#applications"]:not(.em-ma-bar__link), [data-tab="applications"], [data-subtab="applications"]');
-            if (tab && tab !== link) tab.click();
-            if (location.hash !== '#applications') history.replaceState(null, '', '#applications');
+        function openAndScroll(key) {
+            var tabKey = key === 'portfolio' ? 'media' : key;
+            var tab = document.querySelector('.gs-overview-tab[data-gs-ov-tab="' + tabKey + '"]');
+            if (tab) tab.click();
+            var hash = '#' + key;
+            if (location.hash !== hash) history.replaceState(null, '', hash);
             window.dispatchEvent(new HashChangeEvent('hashchange'));
-            toSection(25);
+            toPanel(key, 25);
+        }
+        // Banner links (#applications, #cover, #resume, #portfolio): switch tab & scroll to top of content.
+        bar.querySelectorAll('.em-ma-bar__link, .em-ma-btn, .em-ma-bar__t small a').forEach(function (a) {
+            a.addEventListener('click', function (e) {
+                if (!document.querySelector('.gs-overview-wrap')) return; // not on Overview page: let browser navigate (scrolls on arrival)
+                var m = (a.getAttribute('href') || '').match(/#([a-z0-9_-]+)$/i);
+                if (!m) return;
+                e.preventDefault();
+                openAndScroll(m[1]);
+            });
         });
-        if (location.hash === '#applications') toSection(40);
+        // Application checklist cards ("Build it", "Add it", "Add work"): scroll to top of target tab content.
+        document.addEventListener('click', function (e) {
+            var card = e.target.closest ? e.target.closest('a.em-ma-check') : null;
+            if (!card || !document.querySelector('.gs-overview-wrap')) return;
+            var m = (card.getAttribute('href') || '').match(/#([a-z0-9_-]+)$/i);
+            if (!m) return;
+            e.preventDefault();
+            openAndScroll(m[1]);
+        });
+        var initHash = (location.hash || '').replace('#', '');
+        if (initHash === 'applications' || initHash === 'cover' || initHash === 'resume' || initHash === 'portfolio') {
+            toPanel(initHash, 40);
+        }
         try { if (sessionStorage.getItem(K) === '1') bar.classList.add('is-min'); } catch (e) {}
         bar.addEventListener('click', function (e) {
             if (!e.target.closest('[data-em-ma-bar-x]')) return;
@@ -374,10 +402,10 @@ add_action('wp_footer', function () {
 function em_member_apps_bar_css()
 {
     return '
-.em-ma-bar{position:fixed;left:50%;bottom:18px;z-index:99990;width:min(980px,calc(100vw - 24px));transform:translateX(-50%);font-family:Inter,system-ui,sans-serif;color:#cbd5e1;animation:em-ma-bar-in .5s cubic-bezier(.2,.9,.3,1.1) both}
+.em-ma-bar{position:fixed;left:50%;top:12px;bottom:auto;z-index:99990;width:min(980px,calc(100vw - 144px));transform:translateX(-50%);font-family:Inter,system-ui,sans-serif;color:#cbd5e1;animation:em-ma-bar-in .5s cubic-bezier(.2,.9,.3,1.1) both}
 .em-ma-bar[hidden]{display:none!important}
 .em-ma-bar *{box-sizing:border-box}
-@keyframes em-ma-bar-in{from{opacity:0;transform:translate(-50%,24px)}}
+@keyframes em-ma-bar-in{from{opacity:0;transform:translate(-50%,-24px)}}
 .em-ma-bar__in{position:relative;display:flex;align-items:center;gap:16px;padding:14px 52px 14px 16px;border-radius:22px;border:1px solid rgba(251,191,36,.45);background:radial-gradient(120% 140% at 0% 0%,rgba(251,191,36,.16),transparent 55%),rgba(11,14,20,.94);box-shadow:0 24px 60px -20px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.03) inset;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .em-ma-bar.is-ready .em-ma-bar__in{border-color:rgba(52,211,153,.55);background:radial-gradient(120% 140% at 0% 0%,rgba(52,211,153,.16),transparent 55%),rgba(11,14,20,.94)}
 .em-ma-bar__ring{position:relative;flex:0 0 52px;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#fbbf24 calc(var(--p)*1%),rgba(255,255,255,.1) 0)}
@@ -404,11 +432,11 @@ function em_member_apps_bar_css()
 .em-ma-bar .em-ma-msg:empty{display:none}
 .em-ma-bar__pill{all:unset;cursor:pointer;display:none;align-items:center;gap:9px;margin-left:auto;padding:11px 18px;border-radius:100px;font-size:.76rem;font-weight:900;letter-spacing:1px;text-transform:uppercase;color:#05070a;background:linear-gradient(135deg,#fbbf24,#f472b6);box-shadow:0 14px 30px -12px rgba(0,0,0,.8)}
 .em-ma-bar__pill i{width:8px;height:8px;border-radius:50%;background:#05070a;animation:em-ma-pulse 1.6s ease-in-out infinite}
-.em-ma-bar.is-min{width:auto;left:auto;right:18px;transform:none;animation:none}
+.em-ma-bar.is-min{width:auto;left:auto;top:12px;right:72px;transform:none;animation:none}
 .em-ma-bar.is-min .em-ma-bar__in{display:none}
 .em-ma-bar.is-min .em-ma-bar__pill{display:inline-flex}
-html.em-ma-bar-on body{padding-bottom:110px}
-@media(max-width:760px){.em-ma-bar{bottom:10px}.em-ma-bar__in{flex-wrap:wrap;gap:10px 12px;padding:12px 44px 12px 12px}.em-ma-bar__ring{flex-basis:44px;width:44px;height:44px}.em-ma-bar__t{flex:1 1 calc(100% - 60px)}.em-ma-bar__acts{flex:1 1 100%;justify-content:space-between}.em-ma-bar .em-ma-btn{display:inline-block;width:auto;padding:12px 18px;font-size:.72rem}.em-ma-bar .em-ma-msg{position:static;flex:1 1 100%}html.em-ma-bar-on body{padding-bottom:190px}}
+html.em-ma-bar-on body{padding-top:88px}
+@media(max-width:760px){.em-ma-bar{top:56px;width:calc(100vw - 24px)}.em-ma-bar.is-min{top:12px;right:72px;width:auto}.em-ma-bar__in{flex-wrap:wrap;gap:10px 12px;padding:12px 44px 12px 12px}.em-ma-bar__ring{flex-basis:44px;width:44px;height:44px}.em-ma-bar__t{flex:1 1 calc(100% - 60px)}.em-ma-bar__acts{flex:1 1 100%;justify-content:space-between}.em-ma-bar .em-ma-btn{display:inline-block;width:auto;padding:12px 18px;font-size:.72rem}.em-ma-bar .em-ma-msg{position:static;flex:1 1 100%}html.em-ma-bar-on body{padding-top:150px}}
 ';
 }
 
@@ -573,7 +601,7 @@ function em_member_apps_role($app)
 /** Download the Windows desktop app while the application is in review. */
 function em_member_apps_desktop_cta()
 {
-    $url = (string) apply_filters('em_member_apps_desktop_url', 'https://gend.me/download-desktop-client/');
+    $url = (string) apply_filters('em_member_apps_desktop_url', 'https://gend.me/grow/downloads/gend-web-builder-desktop-app/');
     return '<a class="em-ma-desk" href="' . esc_url($url) . '" target="_blank" rel="noopener">'
         . '<span class="em-ma-desk__ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v7.1H3zM11.5 4.3 21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zM11.5 12.5H21V21l-9.5-1.3z"/></svg></span>'
         . '<span class="em-ma-desk__t"><b>' . esc_html__('While you wait: download the Desktop App for Windows', 'email-manager') . '</b>'
@@ -703,3 +731,89 @@ function em_member_apps_preview_css()
 require_once __DIR__ . '/application-welcome-tokens.php';
 // Google for Jobs: JobPosting structured data, description/canonical and a jobs sitemap for open postings (2026-11-14).
 require_once __DIR__ . '/postings-job-schema.php';
+
+/* ---------------- [em_application_status] (owner request 2026-11-22) ----------------
+ * The welcome page a posting redirects to (Web Developer: /web-developer-welcome/) shows the signed-in member's own
+ * application for that posting: the three profile parts with live ticks and the Submit button, which stays disabled
+ * until all three are done. Submitting uses the same delegated handler and AJAX endpoint as the Applications tab
+ * (nonce em_member_apps + ownership check in EM_Postings::ajax_member_submit_step). Signed out: prints nothing. */
+add_shortcode('em_application_status', 'em_member_apps_status_shortcode');
+function em_member_apps_status_shortcode($atts)
+{
+    $atts = shortcode_atts(['posting' => 0], $atts, 'em_application_status');
+    $uid  = get_current_user_id();
+    if ($uid < 1 || !class_exists('EM_Postings')) return '';
+    $posting = (int) $atts['posting'];
+    $app = null;
+    foreach (EM_Postings::member_applications($uid) as $a) {
+        if (!$posting || (int) $a['posting_id'] === $posting) { $app = $a; break; }
+    }
+    if (!$app) return '';
+    $GLOBALS['em_member_apps_status_used'] = 1;
+    $titles = ['cover' => __('Overview', 'email-manager'), 'resume' => __('Skills & experience', 'email-manager'), 'portfolio' => __('Portfolio (3+ items)', 'email-manager')];
+    $checks = em_member_apps_profile_checks($uid);
+    $done   = count(array_filter($checks, function ($c) { return $c['done']; }));
+    $total  = count($checks);
+    $ready  = $done === $total;
+    list($cls, $label) = em_member_apps_status($app);
+    $btn = $app['action_label'] !== '' ? $app['action_label'] : __('Submit profile for review', 'email-manager');
+    ob_start();
+    ?>
+    <div class="em-as is-<?php echo esc_attr($cls); ?><?php echo $ready ? ' is-ready' : ''; ?>" data-em-ma data-ajax="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" data-nonce="<?php echo esc_attr(wp_create_nonce('em_member_apps')); ?>" data-done-url="<?php echo esc_attr(em_member_apps_done_url($uid)); ?>">
+      <div class="em-as__in" data-em-ma-app="<?php echo (int) $app['id']; ?>">
+        <div class="em-as__head">
+            <span class="em-as__chip"><i></i><?php echo esc_html($label); ?></span>
+            <b><?php echo esc_html(sprintf(__('%1$d of %2$d done', 'email-manager'), $done, $total)); ?></b>
+        </div>
+        <div class="em-as__bar" role="progressbar" aria-valuemin="0" aria-valuemax="<?php echo (int) $total; ?>" aria-valuenow="<?php echo (int) $done; ?>" aria-label="<?php esc_attr_e('Profile parts done', 'email-manager'); ?>"><span style="width:<?php echo (int) round($done / max(1, $total) * 100); ?>%"></span></div>
+        <?php if (!empty($app['email_hold'])) : ?>
+            <p class="em-as__note"><?php echo esc_html(sprintf(__('One step first: confirm your email address. We sent a link to %s.', 'email-manager'), wp_get_current_user()->user_email)); ?></p>
+            <button type="button" class="em-as__btn is-ghost" data-em-ma-resend><?php esc_html_e('Resend the confirmation email', 'email-manager'); ?></button>
+            <p class="em-ma-msg" data-em-ma-msg aria-live="polite"></p>
+        <?php elseif ($app['can_submit']) : ?>
+            <ul class="em-as__list">
+                <?php foreach ($checks as $c) : ?>
+                <li class="<?php echo $c['done'] ? 'is-done' : ''; ?>"><a href="<?php echo esc_url($c['url']); ?>"><span class="em-as__box" aria-hidden="true"><?php echo $c['done'] ? '&#10003;' : ''; ?></span><span class="em-as__t"><?php echo esc_html($titles[$c['key']] ?? $c['title']); ?></span><span class="screen-reader-text"><?php echo $c['done'] ? esc_html__('(done)', 'email-manager') : esc_html__('(not done yet)', 'email-manager'); ?></span><span class="em-as__go"><?php echo $c['done'] ? esc_html__('Edit', 'email-manager') : esc_html($c['go']); ?> &rarr;</span></a></li>
+                <?php endforeach; ?>
+            </ul>
+            <button type="button" class="em-as__btn" data-em-ma-submit="<?php echo (int) $app['id']; ?>"<?php echo $ready ? '' : ' disabled aria-describedby="em-as-why"'; ?>><?php echo esc_html($btn); ?></button>
+            <?php if (!$ready) : ?><p class="em-as__why" id="em-as-why"><?php esc_html_e('The button switches on when all three parts are done. Refresh this page after you finish one.', 'email-manager'); ?></p><?php endif; ?>
+            <p class="em-ma-msg" data-em-ma-msg aria-live="polite"></p>
+        <?php elseif ($cls === 'review') : ?>
+            <p class="em-as__note"><?php esc_html_e('Submitted. Your profile is in review, and we will email you our decision.', 'email-manager'); ?></p>
+        <?php elseif ($app['approved']) : ?>
+            <p class="em-as__note"><?php esc_html_e('You are approved. Your dashboards and contracts are switched on.', 'email-manager'); ?></p>
+        <?php else : ?>
+            <p class="em-as__note"><a href="<?php echo esc_url(em_member_apps_url($uid)); ?>"><?php esc_html_e('See where your application stands', 'email-manager'); ?> &rarr;</a></p>
+        <?php endif; ?>
+      </div>
+    </div>
+    <style>
+    .em-as{margin:22px 0 0;padding:18px 18px 16px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.12);color:#cbd5e1;font-family:Inter,system-ui,sans-serif;max-width:520px}
+    .em-as *{box-sizing:border-box}
+    .em-as__head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+    .em-as__head b{color:#fff;font-size:.95rem}
+    .em-as__chip{display:inline-flex;align-items:center;gap:7px;font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#fbbf24}
+    .em-as__chip i{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
+    .em-as.is-review .em-as__chip,.em-as.is-approved .em-as__chip{color:#34d399}
+    .em-as__bar{height:6px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin-bottom:12px}
+    .em-as__bar span{display:block;height:100%;background:linear-gradient(90deg,#6366f1,#34d399);border-radius:inherit}
+    .em-as__list{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:6px}
+    .em-as__list a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.03);color:#e2e8f0;text-decoration:none;min-height:44px}
+    .em-as__list a:hover,.em-as__list a:focus-visible{background:rgba(255,255,255,.08)}
+    .em-as__box{flex:0 0 22px;height:22px;border-radius:6px;border:2px solid rgba(255,255,255,.35);display:grid;place-items:center;font-size:.8rem;font-weight:900;color:#0b1220}
+    .em-as__list li.is-done .em-as__box{background:#34d399;border-color:#34d399}
+    .em-as__t{flex:1;font-weight:700}
+    .em-as__go{font-size:.82rem;color:#a5b4fc;white-space:nowrap}
+    .em-as__btn{all:unset;box-sizing:border-box;display:block;width:100%;text-align:center;padding:13px 16px;border-radius:12px;font-weight:800;color:#fff;background:linear-gradient(135deg,#6366f1,#8b5cf6);cursor:pointer;min-height:44px}
+    .em-as__btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+    .em-as__btn[disabled]{opacity:.45;cursor:not-allowed}
+    .em-as__btn.is-ghost{background:transparent;border:1px solid rgba(255,255,255,.3)}
+    .em-as__why,.em-as__note{margin:10px 0 0;font-size:.85rem;line-height:1.5;color:#94a3b8}
+    .em-as__note a{color:#a5b4fc}
+    .em-as .em-ma-msg{margin:8px 0 0;font-size:.85rem;min-height:0}
+    .em-as .em-ma-msg.is-error{color:#fca5a5}
+    </style>
+    <?php
+    return ob_get_clean();
+}

@@ -1870,7 +1870,34 @@ class Chat_Forms_Admin
             update_post_meta($post_id, '_chat_form_thank_you_message', wp_kses_post($_POST['chat_form_thank_you_message']));
         }
         if (isset($_POST['chat_form_redirect_url'])) {
-            update_post_meta($post_id, '_chat_form_redirect_url', esc_url_raw($_POST['chat_form_redirect_url']));
+            $cf_redirect_url = esc_url_raw(wp_unslash($_POST['chat_form_redirect_url']));
+            update_post_meta($post_id, '_chat_form_redirect_url', $cf_redirect_url);
+
+            // Keep any linked Application Posting's thank-you config in sync so
+            // saving the posting later does not overwrite this redirect URL.
+            $linked_postings = get_posts(array(
+                'post_type'      => 'em_posting',
+                'post_status'    => 'any',
+                'posts_per_page' => -1,
+                'fields'         => 'ids',
+                'meta_key'       => '_em_posting_form_id',
+                'meta_value'     => (string) $post_id,
+            ));
+            foreach ($linked_postings as $posting_id) {
+                $ty = get_post_meta($posting_id, '_em_posting_thankyou', true);
+                if (!is_array($ty)) {
+                    $ty = array('mode' => 'message', 'message' => '', 'redirect_url' => '', 'page_id' => 0);
+                }
+                if ($cf_redirect_url !== '') {
+                    $ty['mode']         = 'redirect';
+                    $ty['redirect_url'] = $cf_redirect_url;
+                    update_post_meta($posting_id, '_em_posting_thankyou', $ty);
+                } elseif (($ty['mode'] ?? '') === 'redirect') {
+                    $ty['mode']         = 'message';
+                    $ty['redirect_url'] = '';
+                    update_post_meta($posting_id, '_em_posting_thankyou', $ty);
+                }
+            }
         }
         if (isset($_POST['chat_form_launch_code'])) {
             // Tolerate either the bare code or the full [gend_launch code="…"]

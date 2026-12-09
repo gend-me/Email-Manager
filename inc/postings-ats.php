@@ -371,11 +371,12 @@ class EM_Postings_ATS
             ],
         ];
         ?>
-        <section class="gdc-email-panel em-ats" id="em-ats" data-cfg="<?php echo esc_attr(wp_json_encode($cfg)); ?>">
-            <div class="em-ats-head">
-                <div>
-                    <h3><?php esc_html_e('Applicants', 'email-manager'); ?></h3>
-                    <p class="description"><?php esc_html_e('Every application across your postings. Filter, review, move people through each step, and keep notes in one place.', 'email-manager'); ?></p>
+        <section class="gdc-email-panel em-ats em-sk em-sk--applicants" id="em-ats" data-cfg="<?php echo esc_attr(wp_json_encode($cfg)); ?>">
+            <div class="em-ats-head em-sk-head">
+                <div class="em-sk-head__text">
+                    <span class="em-sk-eyebrow"><?php esc_html_e('Applicants', 'email-manager'); ?></span>
+                    <h2 class="em-sk-title"><?php esc_html_e('Everyone who applied', 'email-manager'); ?></h2>
+                    <p class="em-sk-lead"><?php esc_html_e('Every application across your postings. Filter, review, move people through each step and keep notes in one place.', 'email-manager'); ?></p>
                 </div>
                 <div class="em-ats-head__tools">
                     <div class="em-ats-seg" role="group" aria-label="<?php esc_attr_e('View', 'email-manager'); ?>">

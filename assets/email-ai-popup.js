@@ -97,14 +97,26 @@
     <div class="gdc-email-ai-modal__body">
       <!-- Left: Email Editor -->
       <div class="gdc-email-ai-modal__editor">
-        <div class="gdc-email-ai-modal__editor-header">
-          <h4>Email Content</h4>
-        </div>
         <div class="gdc-email-ai-modal__editor-form">
           <!-- Campaign Name (for Proposals) -->
           <div class="gdc-email-ai-field gdc-email-ai-campaign-name" style="display:none;">
             <label for="gdc-email-ai-campaign-name">Campaign Name</label>
             <input type="text" id="gdc-email-ai-campaign-name" placeholder="e.g. Q1 Proposal, Summer Outreach...">
+          </div>
+          <!-- Send from (onboarding emails + newsletters, owner 2026-11-26) -->
+          <div class="gdc-email-ai-field gdc-email-ai-from" style="display:none;">
+            <label for="gdc-email-ai-from-name">Send from</label>
+            <div class="gdc-email-ai-from-row">
+              <input type="text" id="gdc-email-ai-from-name" maxlength="80" placeholder="Sender name, e.g. Jordan at gend.me">
+              <div class="gdc-email-ai-from-addr"><input type="text" id="gdc-email-ai-from-local" maxlength="64" placeholder="hello" aria-label="Sender address"><span id="gdc-email-ai-from-domain">@</span></div>
+            </div>
+            <small class="gdc-email-ai-hint">Leave both empty to send from the site's default sender.</small>
+          </div>
+          <!-- Send to list (newsletters) -->
+          <div class="gdc-email-ai-field gdc-email-ai-list" style="display:none;">
+            <label for="gdc-email-ai-list">Send to list</label>
+            <select id="gdc-email-ai-list"><option value="0">No list: only the people added below</option></select>
+            <small class="gdc-email-ai-hint">Everyone subscribed to the list gets it (unsubscribed addresses are skipped), plus anyone added under Recipients.</small>
           </div>
           <!-- Recipients (for Proposals) -->
           <div class="gdc-email-ai-field gdc-email-ai-recipients" style="display:none;">
@@ -250,6 +262,31 @@
                 <button type="button" class="gdc-editor-btn" data-cmd="italic" title="Italic"><i>I</i></button>
                 <button type="button" class="gdc-editor-btn" data-cmd="underline" title="Underline"><u>U</u></button>
                 <button type="button" class="gdc-editor-btn" data-cmd="strikethrough" title="Strikethrough"><span class="dashicons dashicons-editor-strikethrough"></span></button>
+                <div class="gdc-editor-color-wrap">
+                  <button type="button" class="gdc-editor-btn gdc-editor-color-btn" title="Text Color" aria-label="Text Color">
+                    <span class="gdc-editor-color-glyph">A</span>
+                    <span class="gdc-editor-color-bar" style="background:#e06bff;"></span>
+                  </button>
+                  <div class="gdc-editor-color-pop" style="display:none;">
+                    <div class="gdc-editor-color-swatches">
+                      <button type="button" class="gdc-editor-swatch" data-color="#ffffff" title="White" style="background:#ffffff;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#dfe6ee" title="Light" style="background:#dfe6ee;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#94a3b8" title="Muted" style="background:#94a3b8;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#0f172a" title="Dark" style="background:#0f172a;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#e06bff" title="Magenta" style="background:#e06bff;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#22d3ee" title="Cyan" style="background:#22d3ee;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#a855f7" title="Purple" style="background:#a855f7;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#ec4899" title="Pink" style="background:#ec4899;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#34d399" title="Green" style="background:#34d399;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#f59e0b" title="Amber" style="background:#f59e0b;"></button>
+                      <button type="button" class="gdc-editor-swatch" data-color="#f87171" title="Red" style="background:#f87171;"></button>
+                      <label class="gdc-editor-color-custom" title="Custom Color">
+                        <span>+</span>
+                        <input type="color" class="gdc-editor-color-input" value="#e06bff">
+                      </label>
+                    </div>
+                  </div>
+                </div>
                 <div style="width: 1px; height: 20px; background: #e2e8f0; margin: 0 4px;"></div>
                 <button type="button" class="gdc-editor-btn" data-cmd="justifyLeft" title="Align Left"><span class="dashicons dashicons-editor-alignleft"></span></button>
                 <button type="button" class="gdc-editor-btn" data-cmd="justifyCenter" title="Align Center"><span class="dashicons dashicons-editor-aligncenter"></span></button>
@@ -258,7 +295,15 @@
                  <button type="button" class="gdc-editor-btn" data-cmd="insertUnorderedList" title="Bullet List"><span class="dashicons dashicons-editor-ul"></span></button>
                  <button type="button" class="gdc-editor-btn" data-cmd="insertOrderedList" title="Numbered List"><span class="dashicons dashicons-editor-ol"></span></button>
                  <div style="width: 1px; height: 20px; background: #e2e8f0; margin: 0 4px;"></div>
-                 <button type="button" class="gdc-editor-btn" data-cmd="createLink" title="Link"><span class="dashicons dashicons-admin-links"></span></button>
+                 <div class="gdc-editor-link-wrap" style="position:relative;display:inline-flex;align-items:center;">
+                   <button type="button" class="gdc-editor-btn gdc-editor-link-btn" data-cmd="createLink" title="Link"><span class="dashicons dashicons-admin-links"></span></button>
+                   <div class="gdc-editor-link-pop" style="display:none;position:fixed;top:0;left:0;z-index:2147483647;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.45);min-width:270px;">
+                     <div style="display:flex;gap:6px;align-items:center;">
+                       <input type="text" class="gdc-editor-link-input" placeholder="https://example.com" style="flex:1;min-width:175px;padding:5px 8px;border-radius:5px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:12px;">
+                       <button type="button" class="gdc-editor-link-apply" style="padding:5px 10px;border-radius:5px;border:0;background:#c026d3;color:#fff;font-size:12px;font-weight:600;cursor:pointer;">Apply</button>
+                     </div>
+                   </div>
+                 </div>
                  <button type="button" class="gdc-editor-btn" data-cmd="unlink" title="Unlink"><span class="dashicons dashicons-editor-unlink"></span></button>
                  <div style="width: 1px; height: 20px; background: #e2e8f0; margin: 0 4px;"></div>
                  <button type="button" class="gdc-editor-btn" data-cmd="undo" title="Undo"><span class="dashicons dashicons-undo"></span></button>
@@ -350,7 +395,9 @@
 <!-- Add New List Modal -->
 <div class="gdc-email-list-modal" aria-hidden="true">
   <div class="gdc-email-add-modal__container">
+    <span class="em-sk-eyebrow">Lists</span>
     <h3>Add New List</h3>
+    <p class="em-sk-modal-lead">Give the list a name. Turn on auto-enrollment to add people when they get a role or member type, or buy a product.</p>
     <form id="gdc-add-list-form">
       <div class="gdc-form-field">
         <label for="gdc-list-name">Name *</label>
@@ -474,13 +521,15 @@
             return false;
         });
 
-        // Add New Sequence - directly open timed email editor (Custom Popup)
-        $(document).on('click', '#gdc-email-add-sequence', function (e) {
+        // Add an email to an onboarding sequence (2026-11-22: Add New Sequence now creates the sequence itself,
+        // handled in email-manager-admin.php) - open the timed email editor for that sequence.
+        $(document).on('click', '.em-seq-add-email', function (e) {
             e.preventDefault();
             e.stopPropagation();
             openEditor({
                 section: 'timed',
                 kind: 'onboarding',
+                sequence_id: String($(this).closest('.em-seq').data('seq-id') || ''),
                 label: 'New onboarding email',
                 subject: '',
                 html: '',
@@ -612,8 +661,203 @@
         });
 
         // Toolbar Actions
+        var savedEditorRange = null;
+        function saveEditorSelection() {
+            var ed = document.getElementById('gdc-email-visual-editor');
+            var sel = window.getSelection();
+            if (ed && sel && sel.rangeCount > 0 && ed.contains(sel.anchorNode)) {
+                savedEditorRange = sel.getRangeAt(0).cloneRange();
+            }
+        }
+        function applyTextColor(color) {
+            var ed = document.getElementById('gdc-email-visual-editor');
+            if (!ed || !color) return;
+            ed.focus();
+
+            // Restore saved selection (colour button click steals focus).
+            if (savedEditorRange) {
+                var sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(savedEditorRange);
+            }
+
+            // Set colour directly on the nearest safe block-level ancestor —
+            // H1-H6, P, LI, BLOCKQUOTE. We deliberately exclude TD/TH/DIV because
+            // those contain entire sections of the email; setting color there would
+            // cascade to ALL child paragraphs and ruin the sent HTML.
+            // For cross-block selections we fall back to execCommand (wraps selected
+            // text in a <span style="color:…"> which wp_kses_post preserves as hex).
+            var blockEl = null;
+            var activeSel = window.getSelection();
+            if (activeSel && activeSel.rangeCount > 0) {
+                var anchor = activeSel.getRangeAt(0).commonAncestorContainer;
+                if (anchor.nodeType === 3) anchor = anchor.parentNode; // text node → parent
+                while (anchor && anchor !== ed) {
+                    if (/^(H[1-6]|P|LI|BLOCKQUOTE)$/.test(anchor.nodeName)) {
+                        blockEl = anchor;
+                        break;
+                    }
+                    anchor = anchor.parentNode;
+                }
+            }
+
+            if (blockEl) {
+                // Set colour on the element style directly — survives wp_kses_post as hex.
+                blockEl.style.color = color;
+                // Clear only direct-child <span>/<font> wrappers left by prior execCommand
+                // foreColor calls (they would mask the new block colour). Do NOT recurse
+                // into child block elements (nested p/h* inside a blockquote etc.).
+                var directChildren = blockEl.childNodes;
+                for (var i = 0; i < directChildren.length; i++) {
+                    var child = directChildren[i];
+                    if (child.nodeType === 1 && (child.tagName === 'SPAN' || child.tagName === 'FONT')) {
+                        child.style.color = '';
+                        if (child.tagName === 'FONT') child.removeAttribute('color');
+                    }
+                }
+            } else {
+                // Cross-block or table-cell selection: fall back to execCommand which
+                // wraps the selected text in <span style="color:#hex">.
+                try { document.execCommand('styleWithCSS', false, true); } catch (e) {}
+                document.execCommand('foreColor', false, color);
+            }
+
+            $('.gdc-editor-color-bar').css('background', color);
+            $('.gdc-editor-color-input').val(color);
+            syncCode($('#gdc-email-visual-editor').html());
+        }
+
+        $(document).on('mouseup keyup', '#gdc-email-visual-editor', saveEditorSelection);
+
+        $(document).on('mousedown', '.gdc-editor-color-btn, .gdc-editor-color-custom', function () {
+            saveEditorSelection();
+        });
+
+        $(document).on('click', '.gdc-editor-color-btn', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            saveEditorSelection();
+            $(this).siblings('.gdc-editor-color-pop').toggle();
+        });
+
+        $(document).on('mousedown', '.gdc-editor-swatch', function (e) {
+            e.preventDefault(); // preserve editor selection
+            var color = $(this).data('color');
+            applyTextColor(color);
+            $(this).closest('.gdc-editor-color-pop').hide();
+        });
+
+        $(document).on('input change', '.gdc-editor-color-input', function () {
+            applyTextColor($(this).val());
+        });
+
+        $(document).on('click', function (e) {
+            if (!$(e.target).closest('.gdc-editor-color-wrap').length) {
+                $('.gdc-editor-color-pop').hide();
+            }
+            if (!$(e.target).closest('.gdc-editor-link-wrap').length) {
+                $('.gdc-editor-link-pop').hide();
+            }
+        });
+
+        function findAncestorLink(node, root) {
+            while (node && node !== root) {
+                if (node.nodeType === 1 && node.nodeName === 'A') return node;
+                node = node.parentNode;
+            }
+            return null;
+        }
+
+        function applyEditorLink(rawUrl) {
+            var ed = document.getElementById('gdc-email-visual-editor');
+            if (!ed) return;
+            var url = $.trim(rawUrl || '');
+            if (!url) return;
+            if (!/^(https?:\/\/|mailto:|tel:|#|\/|\{\{)/i.test(url)) {
+                url = 'https://' + url;
+            }
+            ed.focus();
+            if (savedEditorRange) {
+                var sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(savedEditorRange);
+            }
+            var activeSel = window.getSelection();
+            var range = (activeSel && activeSel.rangeCount > 0) ? activeSel.getRangeAt(0) : null;
+            var existingLink = range ? findAncestorLink(range.commonAncestorContainer, ed) : null;
+
+            if (existingLink) {
+                existingLink.setAttribute('href', url);
+            } else if (range && range.collapsed) {
+                var a = document.createElement('a');
+                a.href = url;
+                a.textContent = url;
+                range.insertNode(a);
+                range.setStartAfter(a);
+                range.collapse(true);
+                activeSel.removeAllRanges();
+                activeSel.addRange(range);
+            } else {
+                document.execCommand('createLink', false, url);
+            }
+            saveEditorSelection();
+            syncCode($('#gdc-email-visual-editor').html());
+        }
+
+        $(document).on('mousedown', '.gdc-editor-link-btn', function () {
+            saveEditorSelection();
+        });
+
+        $(document).on('click', '.gdc-editor-link-btn', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            $('.gdc-editor-color-pop').hide();
+            var $pop = $(this).siblings('.gdc-editor-link-pop');
+            if ($pop.is(':visible')) {
+                $pop.hide();
+                return;
+            }
+            var ed = document.getElementById('gdc-email-visual-editor');
+            var existingHref = '';
+            if (savedEditorRange && ed) {
+                var existing = findAncestorLink(savedEditorRange.commonAncestorContainer, ed);
+                if (existing) existingHref = existing.getAttribute('href') || '';
+            }
+            var $input = $pop.find('.gdc-editor-link-input');
+            $input.val(existingHref);
+            $pop.show();
+            // Position fixed popup below the link button
+            var btnRect = $(this).get(0).getBoundingClientRect();
+            var popW = $pop.outerWidth(true) || 290;
+            var popH = $pop.outerHeight(true) || 60;
+            var left = btnRect.left;
+            var top  = btnRect.bottom + 6;
+            if (left + popW > window.innerWidth - 8) { left = window.innerWidth - popW - 8; }
+            if (top + popH > window.innerHeight - 8) { top = btnRect.top - popH - 6; }
+            $pop.css({ top: top, left: left });
+            setTimeout(function () { $input.focus().select(); }, 10);
+        });
+
+        $(document).on('click', '.gdc-editor-link-apply', function (e) {
+            e.preventDefault();
+            var $pop = $(this).closest('.gdc-editor-link-pop');
+            applyEditorLink($pop.find('.gdc-editor-link-input').val());
+            $pop.hide();
+        });
+
+        $(document).on('keydown', '.gdc-editor-link-input', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                var $pop = $(this).closest('.gdc-editor-link-pop');
+                applyEditorLink($(this).val());
+                $pop.hide();
+            } else if (e.key === 'Escape') {
+                $(this).closest('.gdc-editor-link-pop').hide();
+            }
+        });
+
         $(document).on('click', '.gdc-editor-btn', function (e) {
-            if ($(this).hasClass('gdc-editor-add-media')) return; // handled separately below
+            if ($(this).hasClass('gdc-editor-add-media') || $(this).hasClass('gdc-editor-color-btn') || $(this).hasClass('gdc-editor-link-btn')) return; // handled separately
             e.preventDefault();
             var cmd = $(this).data('cmd');
             document.execCommand(cmd, false, null);
@@ -730,7 +974,7 @@
             if (!emailId) { return; }
             $msg.text('Saving…').removeClass('saved error').addClass('saving');
             $.ajax({
-                url: (config.root || '/wp-json/') + 'em/v1/wc-email-toggle',
+                url: (config.root || '/wp-json/') + ((state.currentEmail && state.currentEmail.section === 'rewards') ? 'em/v1/reward-email-toggle' : 'em/v1/wc-email-toggle'),
                 method: 'POST',
                 contentType: 'application/json',
                 beforeSend: function (xhr) {
@@ -746,8 +990,8 @@
                         $('#gdc-email-status-toggle').prop('checked', !enabled);
                     }
                 },
-                error: function () {
-                    $msg.text('Save failed').removeClass('saving saved').addClass('error');
+                error: function (xhr) {
+                    $msg.text((xhr && xhr.responseJSON && xhr.responseJSON.message) || 'Save failed').removeClass('saving saved').addClass('error');
                     $('#gdc-email-status-toggle').prop('checked', !enabled);
                 }
             });
@@ -873,6 +1117,15 @@
         return m ? m[1] : (code || '');
     }
     function syncCode(html) {
+        // wp_kses_post() strips CSS values containing parentheses like rgb(255, 255, 255),
+        // which Chrome's execCommand('foreColor') emits under styleWithCSS. Normalize to #hex.
+        html = (html || '').replace(/rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)/gi, function (_, r, g, b) {
+            var hex = function (n) {
+                var h = Math.max(0, Math.min(255, parseInt(n, 10) || 0)).toString(16);
+                return h.length === 1 ? '0' + h : h;
+            };
+            return '#' + hex(r) + hex(g) + hex(b);
+        });
         var $code = $('#gdc-email-ai-body');
         var cur = $code.val() || '';
         if (/<body[^>]*>[\s\S]*<\/body>/i.test(cur)) {
@@ -942,6 +1195,9 @@
         var isProposal = section === 'proposals';
         var isStore = section === 'store';
         var isCommunity = section === 'community';
+        var isRewards = section === 'rewards'; // myCred email notices (System Emails › Rewards, 2026-12-05)
+        // myCred emails have no preheader: hide the field rather than show one that is never saved.
+        $preheaderField.closest('.gdc-email-ai-field').toggle(!isRewards);
 
         // Always reset campaign name field
         $('#gdc-email-ai-campaign-name').val('');
@@ -956,7 +1212,7 @@
             $('.gdc-email-ai-store-recipients').hide();
             $('.gdc-email-ai-status-field').hide();
             $('#gdc-email-tokens-wrap').hide();
-        } else if (isStore || isCommunity) {
+        } else if (isStore || isCommunity || isRewards) {
             $('.gdc-email-ai-recipients').hide();
             $('.gdc-email-ai-send-options').hide();
             $('.gdc-email-ai-send').hide();
@@ -981,7 +1237,8 @@
             var isEnabled = emailData.is_enabled !== false;
             $('#gdc-email-status-toggle').prop('checked', isEnabled);
             $('#gdc-email-status-save-msg').text('').removeClass('saving saved error');
-            $('.gdc-email-ai-status-field').show();
+            // BuddyPress emails have no on/off switch (it used to write a WooCommerce option nothing reads).
+            $('.gdc-email-ai-status-field').toggle(!isCommunity);
 
             // Recipients: send_to_customer says whose email it is; deliver_primary is the saved switch
             var savedRecipients = state.savedRecipients[emailData.id] || emailData;
@@ -1009,10 +1266,12 @@
             $('#gdc-editor-toolbar').show();
             $('#gdc-email-ai-body').hide().removeClass('active');
 
-            if (isCommunity) {
-                // Community emails just load the saved body directly
+            if (isCommunity || isRewards) {
+                // Community and Rewards emails just load the saved body directly
                 $bodyField.val(bodyContent || '');
-                showStoreEmailNotice('Editing Social Network Email. Use <strong>{token}</strong> chips for dynamic content. Click <strong>Save</strong> to apply changes.');
+                showStoreEmailNotice(isRewards
+                    ? 'Editing a Rewards email. Use the <strong>%tag%</strong> chips for member and points details. Click <strong>Save</strong> to apply changes.'
+                    : 'Editing Social Network Email. Use <strong>{token}</strong> chips for dynamic content. Click <strong>Save</strong> to apply changes.');
             } else {
                 // \u2500\u2500 Fetch full email HTML from server (Store / WP Core)  \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
                 // In code-mode we write directly to the textarea so the full
@@ -1055,9 +1314,14 @@
 
         } else if (section === 'timed') {
             // Onboarding emails and newsletters: a name, and for a newsletter who gets it and when.
-            var isNewsletter = emailData.kind !== 'onboarding';
+            // A campaign's single emails (2026-12-08) are like onboarding emails here: no list, no send button.
+            var isNewsletter = emailData.kind !== 'onboarding' && emailData.kind !== 'campaign';
             $('.gdc-email-ai-campaign-name').show();
+            $('label[for="gdc-email-ai-campaign-name"]').text(isNewsletter ? 'Campaign Name' : 'Email Name');
             $('#gdc-email-ai-campaign-name').val(emailData.label || '');
+            fillSendFrom(emailData);
+            $('.gdc-email-ai-list').toggle(isNewsletter);
+            if (isNewsletter) { loadSendLists(parseInt(emailData.list_id, 10) || 0); }
             $('.gdc-email-ai-recipients').toggle(isNewsletter);
             $('.gdc-email-ai-send-options').toggle(isNewsletter);
             $('.gdc-email-ai-send').toggle(isNewsletter);
@@ -1066,6 +1330,7 @@
             $('#gdc-email-tokens-wrap').hide();
             $('.gdc-email-ai-save').text('Save');
         } else {
+            $('.gdc-email-ai-from, .gdc-email-ai-list').hide();
             $('.gdc-email-ai-campaign-name').hide();
             $('.gdc-email-ai-recipients').hide();
             $('.gdc-email-ai-send-options').hide();
@@ -1595,12 +1860,38 @@
         }
     }
 
+    /* Send from + send to list (owner 2026-11-26) */
+    function fillSendFrom(emailData) {
+        var domains = (emailData && emailData.from_domains && emailData.from_domains.length) ? emailData.from_domains : [location.hostname.replace(/^www\./, '')];
+        var addr = (emailData && emailData.from_email) || '';
+        $('#gdc-email-ai-from-name').val((emailData && emailData.from_name) || '');
+        $('#gdc-email-ai-from-local').val(addr ? addr.split('@')[0] : '');
+        $('#gdc-email-ai-from-domain').text('@' + (addr ? addr.split('@')[1] : domains[0]));
+        $('.gdc-email-ai-from').show();
+    }
+    function sendFromFields() {
+        var local = $.trim($('#gdc-email-ai-from-local').val() || '').toLowerCase().replace(/@.*$/, '');
+        return { from_name: $.trim($('#gdc-email-ai-from-name').val() || ''), from_email: local ? local + $('#gdc-email-ai-from-domain').text() : '' };
+    }
+    var sendListsCache = null;
+    function loadSendLists(selected) {
+        var $sel = $('#gdc-email-ai-list');
+        function fill(lists) {
+            $sel.find('option:not(:first)').remove();
+            lists.forEach(function (l) { $sel.append($('<option>').val(l.id).text(l.name + ' (' + (parseInt(l.subscriber_count, 10) || 0) + ' subscribers)')); });
+            $sel.val(String(selected || 0));
+        }
+        if (sendListsCache) { fill(sendListsCache); return; }
+        $.ajax({ url: (config.listsEndpoint || ((config.root || '/wp-json/') + 'em/v1/email-lists')), method: 'GET', beforeSend: function (xhr) { xhr.setRequestHeader('X-WP-Nonce', config.nonce || ''); } })
+            .done(function (res) { sendListsCache = (res && res.lists) ? res.lists : (Array.isArray(res) ? res : []); fill(sendListsCache); });
+    }
+
     function saveEmail() {
         var section = state.currentEmail ? (state.currentEmail.section || 'general') : 'general';
         var label = (section === 'proposals')
             ? ($('#gdc-email-ai-campaign-name').val().trim() || 'Proposal Email')
             : (section === 'timed')
-                ? ($('#gdc-email-ai-campaign-name').val().trim() || (state.currentEmail && state.currentEmail.label) || 'Untitled email')
+                ? ($('#gdc-email-ai-campaign-name').val().trim() || (state.currentEmail && state.currentEmail.label) || ((state.currentEmail && state.currentEmail.kind === 'onboarding') ? 'Onboarding email' : 'Untitled email'))
                 : (state.currentEmail ? (state.currentEmail.label || '') : '');
 
         var data = {
@@ -1678,6 +1969,46 @@
             return; // closeEditor() called inside .done()
         }
 
+        // ── Rewards emails (myCred email notices) — subject = post title, body = post content ──
+        if (section === 'rewards' && state.currentEmail && state.currentEmail.id) {
+            var $rwBtn = $('.gdc-email-ai-save');
+            $rwBtn.prop('disabled', true).text('Saving…');
+            $.ajax({
+                url: (config.root || '/wp-json/') + 'em/v1/reward-email-save',
+                method: 'POST',
+                contentType: 'application/json',
+                beforeSend: function (xhr) {
+                    xhr.setRequestHeader('X-WP-Nonce', config.nonce || '');
+                },
+                data: JSON.stringify({
+                    email_id: state.currentEmail.id,
+                    subject:  data.subject,
+                    html:     data.html
+                })
+            })
+            .done(function (response) {
+                if (response && response.success) {
+                    if (state.currentEmail) {
+                        state.currentEmail.subject = data.subject;
+                        state.currentEmail.html    = data.html;
+                    }
+                    $rwBtn.text('Saved! ✓').addClass('gdc-save-btn--success');
+                    setTimeout(function () {
+                        $rwBtn.prop('disabled', false).text('Save').removeClass('gdc-save-btn--success');
+                        closeEditor();
+                    }, 900);
+                } else {
+                    $rwBtn.prop('disabled', false).text('Save');
+                    alert('Could not save email. Please try again.');
+                }
+            })
+            .fail(function (xhr) {
+                $rwBtn.prop('disabled', false).text('Save');
+                alert((xhr.responseJSON && xhr.responseJSON.message) || 'Failed to save email.');
+            });
+            return;
+        }
+
         // ── BuddyPress / Community emails — persist to bp-email post ──────────
         if (section === 'community' && state.currentEmail && state.currentEmail.id) {
             var $saveBtn = $('.gdc-email-ai-save');
@@ -1729,7 +2060,7 @@
         // Onboarding emails and newsletters: saved on the server, then the tab is reloaded to show the row
         if (data.section === 'timed') {
             var $timedBtn = $('.gdc-email-ai-save');
-            var timedKind = (state.currentEmail && state.currentEmail.kind === 'onboarding') ? 'onboarding' : 'newsletter';
+            var timedKind = (state.currentEmail && (state.currentEmail.kind === 'onboarding' || state.currentEmail.kind === 'campaign')) ? state.currentEmail.kind : 'newsletter';
             $timedBtn.prop('disabled', true).text('Saving…');
             $.ajax({
                 url: config.timedEmailsEndpoint || ((config.root || '/wp-json/') + 'em/v1/timed-emails'),
@@ -1738,11 +2069,18 @@
                 beforeSend: function (xhr) {
                     xhr.setRequestHeader('X-WP-Nonce', config.nonce || '');
                 },
-                data: JSON.stringify({ _id: data._id, kind: timedKind, label: data.label, subject: data.subject, preheader: data.preheader, html: data.html })
+                data: JSON.stringify($.extend(
+                    { _id: data._id, kind: timedKind, label: data.label, subject: data.subject, preheader: data.preheader, html: data.html },
+                    sendFromFields(),
+                    timedKind === 'newsletter' ? { list_id: parseInt($('#gdc-email-ai-list').val(), 10) || 0 } : {},
+                    (timedKind === 'onboarding' && state.currentEmail && state.currentEmail.sequence_id) ? { sequence_id: state.currentEmail.sequence_id } : {}
+                ))
             })
             .done(function (response) {
                 if (response && response.success) {
-                    window.location.hash = '#tab=email&subtab=' + (timedKind === 'onboarding' ? 'onboarding' : 'newsletters');
+                    // Back to the tab it was opened from: Onboarding Emails, Campaigns (2026-12-08) or Newsletters.
+                    var timedBack = timedKind === 'newsletter' ? 'newsletters' : ($('.gdc-subtab.active[data-subtab="campaigns"]').length ? 'campaigns' : 'onboarding');
+                    window.location.hash = '#tab=email&subtab=' + timedBack;
                     window.location.reload();
                 } else {
                     $timedBtn.prop('disabled', false).text('Save');
@@ -1932,8 +2270,9 @@
         var preheader = $preheaderField.val();
         var $btn = $('.gdc-email-ai-send');
 
-        if (recipients.length === 0) {
-            alert('Please add at least one recipient.');
+        var sendingToList = !!(state.currentEmail && state.currentEmail.section === 'timed' && state.currentEmail.kind !== 'onboarding' && state.currentEmail.kind !== 'campaign') && (parseInt($('#gdc-email-ai-list').val(), 10) || 0) > 0;
+        if (recipients.length === 0 && !sendingToList) {
+            alert('Please choose a list or add at least one recipient.');
             return;
         }
 
@@ -1950,9 +2289,13 @@
             mode: state.sendMode
         };
         // A newsletter goes out one by one, each with the recipient's name and unsubscribe link
-        var sendingNewsletter = !!(state.currentEmail && state.currentEmail.section === 'timed' && state.currentEmail.kind !== 'onboarding');
+        var sendingNewsletter = !!(state.currentEmail && state.currentEmail.section === 'timed' && state.currentEmail.kind !== 'onboarding' && state.currentEmail.kind !== 'campaign');
         if (sendingNewsletter) {
             data.kind = 'newsletter';
+            data.newsletter_id = state.currentEmail._id || '';
+            data.label = $('#gdc-email-ai-campaign-name').val().trim() || state.currentEmail.label || 'Newsletter';
+            data.list_id = parseInt($('#gdc-email-ai-list').val(), 10) || 0;
+            $.extend(data, sendFromFields());
         }
 
         if (state.sendMode === 'schedule') {
@@ -1978,8 +2321,10 @@
             },
             data: JSON.stringify(data)
         })
-            .done(function () {
+            .done(function (sendRes) {
                 var msg = state.sendMode === 'schedule' ? 'Email scheduled successfully!' : 'Email sent successfully!';
+                // A newsletter sent before its first save: the server made its record; save onto that one.
+                if (sendingNewsletter && sendRes && sendRes.newsletter_id && state.currentEmail && !state.currentEmail._id) { state.currentEmail._id = sendRes.newsletter_id; }
 
                 // A newsletter keeps what was sent, and when
                 if (sendingNewsletter) {
@@ -1997,7 +2342,10 @@
                             subject: subject,
                             preheader: preheader,
                             html: body,
-                            status: state.sendMode === 'schedule' ? 'scheduled' : 'sent'
+                            status: state.sendMode === 'schedule' ? 'scheduled' : 'sent',
+                            list_id: data.list_id || 0,
+                            from_name: data.from_name || '',
+                            from_email: data.from_email || ''
                         })
                     });
                 }

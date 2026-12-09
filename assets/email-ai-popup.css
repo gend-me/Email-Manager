@@ -1236,6 +1236,7 @@
     padding: 6px 10px !important;
     border-bottom: 1px solid rgba(137, 194, 224, .16) !important;
     background: rgba(13, 18, 27, .95) !important;
+    overflow: visible !important;
 }
 /* separators are inline-styled <div>s */
 .gdc-email-ai-modal .gdc-email-editor-toolbar > div {
@@ -1283,6 +1284,33 @@
     outline: none;
 }
 .gdc-email-ai-modal .gdc-editor-btn.gdc-editor-add-media { color: #22d3ee !important; }
+.gdc-email-ai-modal .gdc-editor-color-wrap { position: relative; display: inline-flex; align-items: center; }
+.gdc-email-ai-modal .gdc-editor-color-btn { flex-direction: column; gap: 1px; line-height: 1; }
+.gdc-email-ai-modal .gdc-editor-color-glyph { font-size: 13px; font-weight: 800; line-height: 1; }
+.gdc-email-ai-modal .gdc-editor-color-bar { width: 16px; height: 3px; border-radius: 2px; display: block; }
+.gdc-email-ai-modal .gdc-editor-color-pop {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 50;
+    background: #0f141e; border: 1px solid rgba(137, 194, 224, .32);
+    border-radius: 10px; padding: 8px; box-shadow: 0 12px 28px rgba(0, 0, 0, .55);
+    width: 148px;
+}
+.gdc-email-ai-modal .gdc-editor-color-swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.gdc-email-ai-modal .gdc-editor-swatch,
+.gdc-email-ai-modal .gdc-editor-color-custom {
+    width: 26px; height: 26px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .22);
+    padding: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    transition: transform .12s, border-color .12s;
+}
+.gdc-email-ai-modal .gdc-editor-swatch:hover,
+.gdc-email-ai-modal .gdc-editor-color-custom:hover { transform: scale(1.12); border-color: #fff; }
+.gdc-email-ai-modal .gdc-editor-color-custom {
+    position: relative; overflow: hidden;
+    background: conic-gradient(from 0deg, #f87171, #f59e0b, #34d399, #22d3ee, #a855f7, #e06bff, #f87171);
+    color: #fff; font-weight: 800; font-size: 14px; text-shadow: 0 1px 2px rgba(0,0,0,.8);
+}
+.gdc-email-ai-modal .gdc-editor-color-custom .gdc-editor-color-input {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0;
+}
 
 .gdc-email-ai-modal .gdc-email-editor-content { background: #0a0e17 !important; }
 .gdc-email-ai-modal #gdc-email-visual-editor {
@@ -1291,6 +1319,35 @@
     color: #e2e8f0 !important;
     scrollbar-color: rgba(137, 194, 224, .3) transparent;
 }
+/* Prevent wp-admin colour rules from overriding inline colour values set by
+   the email template or the user's colour picker. The [style] selector matches
+   only elements with an inline style, so their own declared colour is used via
+   `unset`; elements without an inline style fall through to `inherit` and pick
+   up the editor container colour (#e2e8f0). This applies to headings AND body
+   copy (p, li, td, span) because wp-admin sets dark colours on those too. */
+.gdc-email-ai-modal #gdc-email-visual-editor h1[style],
+.gdc-email-ai-modal #gdc-email-visual-editor h2[style],
+.gdc-email-ai-modal #gdc-email-visual-editor h3[style],
+.gdc-email-ai-modal #gdc-email-visual-editor h4[style],
+.gdc-email-ai-modal #gdc-email-visual-editor h5[style],
+.gdc-email-ai-modal #gdc-email-visual-editor h6[style],
+.gdc-email-ai-modal #gdc-email-visual-editor p[style],
+.gdc-email-ai-modal #gdc-email-visual-editor li[style],
+.gdc-email-ai-modal #gdc-email-visual-editor td[style],
+.gdc-email-ai-modal #gdc-email-visual-editor th[style],
+.gdc-email-ai-modal #gdc-email-visual-editor span[style] { color: unset; }
+/* Elements with no inline style inherit from the editor container (#e2e8f0). */
+.gdc-email-ai-modal #gdc-email-visual-editor h1,
+.gdc-email-ai-modal #gdc-email-visual-editor h2,
+.gdc-email-ai-modal #gdc-email-visual-editor h3,
+.gdc-email-ai-modal #gdc-email-visual-editor h4,
+.gdc-email-ai-modal #gdc-email-visual-editor h5,
+.gdc-email-ai-modal #gdc-email-visual-editor h6,
+.gdc-email-ai-modal #gdc-email-visual-editor p,
+.gdc-email-ai-modal #gdc-email-visual-editor li,
+.gdc-email-ai-modal #gdc-email-visual-editor td,
+.gdc-email-ai-modal #gdc-email-visual-editor th,
+.gdc-email-ai-modal #gdc-email-visual-editor span { color: inherit; }
 .gdc-email-ai-modal #gdc-email-visual-editor:focus { box-shadow: inset 0 0 0 2px rgba(34, 211, 238, .25); }
 .gdc-email-ai-modal #gdc-email-ai-body {
     padding: 18px 20px !important;
@@ -1314,3 +1371,78 @@
     letter-spacing: .08em;
     text-transform: uppercase;
 }
+
+/* ═══ List view, redesigned (owner 2026-11-26): header, stats, Overview / Automation / Subscribers ═══ */
+.gdc-email-view-list-modal.em-lv { align-items: flex-start; justify-content: center; padding: 4vh 16px; overflow-y: auto; }
+.em-lv__box { width: min(980px, 100%); border-radius: 20px; border: 1px solid rgba(255,255,255,.1); background: radial-gradient(120% 80% at 0% 0%, rgba(182,8,201,.16), transparent 55%), radial-gradient(90% 70% at 100% 0%, rgba(34,211,238,.1), transparent 60%), #0b0f1a; box-shadow: 0 30px 90px rgba(0,0,0,.65); color: #e2e8f0; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+.em-lv__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 26px 28px 18px; }
+.em-lv__eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: #67e8f9; }
+.gdc-email-view-list-modal.em-lv h3 { margin: 6px 0 6px; color: #fff; font-size: 24px; font-weight: 800; }
+.em-lv__desc { margin: 0; color: #94a3b8; font-size: 14px; max-width: 640px; }
+.em-lv__desc.is-empty { font-style: italic; color: #64748b; }
+.em-lv__x { appearance: none; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.16); background: transparent; color: #cbd5e1; font-size: 22px; line-height: 1; cursor: pointer; flex: 0 0 auto; }
+.em-lv__x:hover { color: #fff; background: rgba(255,255,255,.08); }
+.em-lv__stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 0 28px 18px; }
+.em-lv__stats > div { padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.03); }
+.em-lv__stats span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #64748b; }
+.em-lv__stats strong { display: block; margin-top: 4px; font-size: 18px; color: #fff; }
+.em-lv__tabs { display: flex; gap: 6px; padding: 0 28px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.em-lv__tabs .gdc-list-tab { appearance: none; border: 0; background: none; padding: 12px 14px; color: #94a3b8; font-weight: 700; font-size: 13.5px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.em-lv__tabs .gdc-list-tab.active { color: #fff; border-bottom-color: #b608c9; }
+.em-lv__pane { padding: 22px 28px 26px; }
+.em-lv__h { margin: 0 0 4px; color: #fff; font-size: 14px; font-weight: 800; }
+.em-lv__h ~ .em-lv__h { margin-top: 22px; }
+.em-lv__sub { margin: 0 0 10px; color: #64748b; font-size: 12.5px; }
+.em-lv__muted { margin: 0; color: #64748b; font-size: 13px; }
+.em-lv__sources { display: grid; gap: 8px; }
+.em-lv__src { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.07); background: rgba(255,255,255,.02); }
+.em-lv__src strong { color: #fff; font-size: 13.5px; }
+.em-lv__src small { grid-column: 2; color: #94a3b8; font-size: 12px; }
+.em-lv__tag { grid-row: span 2; padding: 3px 9px; border-radius: 999px; background: rgba(103,232,249,.12); color: #67e8f9; font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.em-lv__tag.is-on { background: rgba(52,211,153,.14); color: #6ee7b7; }
+.em-lv__switch { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(182,8,201,.35); background: rgba(182,8,201,.08); cursor: pointer; }
+.em-lv__switch input { margin-top: 3px; width: 18px; height: 18px; accent-color: #b608c9; }
+.em-lv__switch strong { display: block; color: #fff; }
+.em-lv__switch small { display: block; color: #94a3b8; font-size: 12.5px; margin-top: 2px; }
+.em-lv__rules { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.em-lv__rule { display: grid; gap: 10px; align-content: start; padding: 16px; border-radius: 14px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.02); }
+.em-lv__rule h4 { margin: 0; color: #fff; font-size: 13.5px; font-weight: 800; }
+.em-lv__rule--in h4::before { content: "+ "; color: #6ee7b7; }
+.em-lv__rule--out h4::before { content: "− "; color: #fca5a5; }
+.em-lv__pick { padding: 10px 12px; border-radius: 12px; background: rgba(8,10,16,.6); border: 1px solid rgba(255,255,255,.07); }
+.em-lv__toggle { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: rgba(8,10,16,.6); border: 1px solid rgba(255,255,255,.07); cursor: pointer; }
+.em-lv__toggle input { margin-top: 3px; width: 16px; height: 16px; accent-color: #b608c9; flex-shrink: 0; }
+.em-lv__toggle strong { display: block; color: #e2e8f0; font-size: 12.5px; }
+.em-lv__toggle small { display: block; color: #64748b; font-size: 11.5px; margin-top: 2px; }
+.em-lv__pick-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.em-lv__pick-head strong { color: #e2e8f0; font-size: 12.5px; }
+.em-lv__pick-n { color: #64748b; font-size: 11.5px; }
+.em-lv__chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.em-lv__chips:empty { display: none; }
+.em-lv__chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: rgba(182,8,201,.18); color: #f5d0fe; font-size: 12px; font-weight: 600; }
+.em-lv__chip button { appearance: none; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; line-height: 1; padding: 0 4px; }
+.em-lv__more { margin-top: 8px; }
+.em-lv__more summary { cursor: pointer; color: #67e8f9; font-size: 12.5px; font-weight: 700; }
+.em-lv .em-lv__filter { width: 100% !important; box-sizing: border-box; margin: 8px 0 6px !important; padding: 7px 10px !important; border-radius: 9px !important; border: 1px solid rgba(255,255,255,.14) !important; background: rgba(255,255,255,.04) !important; color: #f1f5f9 !important; box-shadow: none !important; }
+.em-lv__opts { max-height: 190px; overflow-y: auto; display: grid; gap: 2px; }
+.em-lv__opts label { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; color: #cbd5e1; font-size: 13px; cursor: pointer; }
+.em-lv__opts label:hover { background: rgba(255,255,255,.05); }
+.em-lv__opts small { color: #64748b; }
+.em-lv__opts input { accent-color: #b608c9; }
+.em-lv__foot { display: flex; justify-content: flex-end; align-items: center; gap: 14px; margin-top: 16px; }
+.em-lv__msg { color: #94a3b8; font-size: 13px; }
+.em-lv__msg.is-error { color: #fca5a5; }
+.em-lv__save { appearance: none; border: 0; border-radius: 999px; padding: 11px 22px; background: linear-gradient(135deg, #e11fd7, #b608c9 60%, #6d28d9); color: #fff; font-weight: 800; font-size: 13px; cursor: pointer; }
+.em-lv__save[disabled] { opacity: .6; cursor: wait; }
+.em-lv__subbar { display: flex; gap: 8px; margin-bottom: 12px; }
+.em-lv__subbar input { flex: 1 1 auto; }
+#gdc-view-list-subscribers-wrap { max-height: 420px; overflow-y: auto; }
+@media (max-width: 760px) { .em-lv__stats { grid-template-columns: 1fr 1fr; } .em-lv__rules { grid-template-columns: 1fr; } .em-lv__head, .em-lv__stats, .em-lv__tabs, .em-lv__pane { padding-left: 16px; padding-right: 16px; } }
+
+/* Email editor: send from + send to list (owner 2026-11-26) */
+.gdc-email-ai-from-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.gdc-email-ai-from-addr { display: flex; align-items: stretch; }
+.gdc-email-ai-from-addr input { flex: 1 1 auto; min-width: 0; border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+.gdc-email-ai-from-addr span { display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid rgba(255,255,255,.14); border-left: 0; border-radius: 0 10px 10px 0; background: rgba(255,255,255,.04); color: #94a3b8; font-size: 13px; }
+.gdc-email-ai-hint { display: block; margin-top: 6px; color: #64748b; font-size: 12px; }
+@media (max-width: 640px) { .gdc-email-ai-from-row { grid-template-columns: 1fr; } }

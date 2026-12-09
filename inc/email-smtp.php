@@ -166,8 +166,8 @@ class EM_Email_SMTP
                         <th><label>
                                 <?php esc_html_e('Password', 'email-manager'); ?>
                             </label></th>
-                        <td><input type="password" id="em-smtp-pass" class="regular-text"
-                                value="<?php echo esc_attr($settings['password'] ?? ''); ?>"></td>
+                        <td><input type="password" id="em-smtp-pass" class="regular-text" value="" autocomplete="new-password"
+                                placeholder="<?php echo !empty($settings['password']) ? esc_attr__('Saved — leave blank to keep it', 'email-manager') : ''; ?>"></td>
                     </tr>
                 </table>
                 <p>
@@ -278,6 +278,10 @@ class EM_Email_SMTP
         // reCAPTCHA keys share this option but are edited in their own popup
         // (render_recaptcha_modal) — carry them over untouched.
         $existing = get_option(self::OPTION_SMTP, []);
+        // The page never shows the saved password (2026-12-05), so a blank field means "keep it".
+        if ($settings['password'] === '') {
+            $settings['password'] = is_array($existing) ? (string) ($existing['password'] ?? '') : '';
+        }
         $settings['recaptcha_site_key']   = $existing['recaptcha_site_key'] ?? '';
         $settings['recaptcha_secret_key'] = $existing['recaptcha_secret_key'] ?? '';
         update_option(self::OPTION_SMTP, $settings);

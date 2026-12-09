@@ -296,8 +296,30 @@ function em_send_email_handler(WP_REST_Request $request)
     $preheader  = isset($params['preheader']) ? sanitize_text_field($params['preheader']): '';
     $mode       = isset($params['mode'])      ? sanitize_text_field($params['mode'])     : 'immediate';
 
+    // Newsletters (owner 2026-11-26): can go to an email list (its subscribed members, plus anyone added by hand), from
+    // a chosen sender, and each send is logged against the newsletter for its results.
+    $is_news   = isset($params['kind']) && $params['kind'] === 'newsletter';
+    $news_id   = $is_news && isset($params['newsletter_id']) ? sanitize_key($params['newsletter_id']) : '';
+    $news_list = $is_news && isset($params['list_id']) ? (int) $params['list_id'] : 0;
+    $news_from = ($is_news && function_exists('em_timed_from_address')) ? array('from_name' => isset($params['from_name']) ? sanitize_text_field($params['from_name']) : '', 'from_email' => em_timed_from_address(isset($params['from_email']) ? $params['from_email'] : '')) : array();
+    if ($news_list && function_exists('em_get_list_subscribers')) {
+        foreach (em_get_list_subscribers($news_list) as $row) {
+            if (isset($row['status'], $row['email']) && $row['status'] === 'subscribed' && $row['email'] !== '') {
+                $recipients[] = $row['email'];
+            }
+        }
+    }
+    $recipients = array_values(array_unique(array_map('strtolower', array_filter(array_map('strval', $recipients)))));
+    // A newsletter sent before it was ever saved gets its record now, so its sends are counted (the editor adopts the id).
+    if ($is_news && $news_id === '' && function_exists('em_timed_email_save') && !empty($recipients)) {
+        $created = em_timed_email_save(array(
+            'kind' => 'newsletter', 'label' => isset($params['label']) ? $params['label'] : $subject, 'subject' => $subject,
+            'preheader' => $preheader, 'html' => $body, 'list_id' => $news_list,
+        ) + $news_from);
+        $news_id = $created['id'];
+    }
     if (empty($recipients)) {
-        return new WP_Error('missing_recipients', 'At least one recipient is required', array('status' => 400));
+        return new WP_Error('missing_recipients', $news_list ? 'That list has no subscribed members yet' : 'At least one recipient is required', array('status' => 400));
     }
     if (empty($subject) && empty($body)) {
         return new WP_Error('missing_content', 'Subject and body are required', array('status' => 400));
@@ -320,9 +342,11 @@ function em_send_email_handler(WP_REST_Request $request)
                 'body'       => $body,
                 'preheader'  => $preheader,
                 'kind'       => (isset($params['kind']) && $params['kind'] === 'newsletter') ? 'newsletter' : '',
+                'newsletter_id' => $news_id,
+                'from'       => $news_from,
             )
         ));
-        return array('success' => true, 'message' => 'Email scheduled successfully.');
+        return array('success' => true, 'message' => 'Email scheduled successfully.', 'newsletter_id' => $news_id);
     }
 
     $headers = array('Content-Type: text/html; charset=UTF-8');
@@ -332,7 +356,9 @@ function em_send_email_handler(WP_REST_Request $request)
     foreach ($valid_recipients as $email) {
         if ($newsletter) {
             // Sent one by one with the recipient's name and unsubscribe link; an unsubscribed address is skipped.
-            if (em_timed_email_send(array('kind' => 'newsletter', 'subject' => $subject, 'preheader' => $preheader, 'html' => $body), $email)) {
+            $ok = em_timed_email_send(array('kind' => 'newsletter', 'subject' => $subject, 'preheader' => $preheader, 'html' => $body) + $news_from, $email, '', $news_id !== '' ? array('email_id' => $news_id, 'subscriber_id' => em_newsletter_sub_id($email)) : null);
+            em_newsletter_log($news_id, $email, $ok);
+            if ($ok) {
                 $sent++;
             } else {
                 $errors[] = $email;
@@ -349,7 +375,32 @@ function em_send_email_handler(WP_REST_Request $request)
     if ($sent === 0) {
         return new WP_Error('send_failed', 'Failed to send email. Check your SMTP settings.', array('status' => 500));
     }
-    return array('success' => true, 'message' => sprintf('Email sent to %d recipient(s).', $sent), 'sent' => $sent, 'errors' => $errors);
+    return array('success' => true, 'message' => sprintf('Email sent to %d recipient(s).', $sent), 'sent' => $sent, 'errors' => $errors, 'newsletter_id' => $news_id);
+}
+
+/** The list subscriber id of an address (0 when it is not a subscriber). */
+function em_newsletter_sub_id($email)
+{
+    $sub = function_exists('em_get_subscriber') ? em_get_subscriber($email) : null;
+    return ($sub && !empty($sub->id)) ? (int) $sub->id : 0;
+}
+
+/** One newsletter send in gdc_email_tracking (the address is kept only as a hash, to count people). */
+function em_newsletter_log($newsletter_id, $email, $ok)
+{
+    global $wpdb;
+    $newsletter_id = sanitize_key((string) $newsletter_id);
+    if ($newsletter_id === '') {
+        return;
+    }
+    $sub = function_exists('em_get_subscriber') ? em_get_subscriber($email) : null;
+    $wpdb->insert($wpdb->prefix . 'gdc_email_tracking', array(
+        'subscriber_id' => ($sub && !empty($sub->id)) ? (int) $sub->id : 0,
+        'email_id'      => $newsletter_id,
+        'event_type'    => $ok ? 'sent' : 'skipped',
+        'event_data'    => 'h:' . md5(strtolower((string) $email)),
+        'created_at'    => current_time('mysql'),
+    ), array('%d', '%s', '%s', '%s', '%s'));
 }
 
 add_action('em_send_scheduled_email', function ($data) {
@@ -357,7 +408,9 @@ add_action('em_send_scheduled_email', function ($data) {
     $newsletter = isset($data['kind']) && $data['kind'] === 'newsletter' && function_exists('em_timed_email_send');
     foreach ($data['recipients'] as $email) {
         if ($newsletter) {
-            em_timed_email_send(array('kind' => 'newsletter', 'subject' => $data['subject'], 'preheader' => isset($data['preheader']) ? $data['preheader'] : '', 'html' => $data['body']), $email);
+            $nid = isset($data['newsletter_id']) ? sanitize_key($data['newsletter_id']) : '';
+            $ok = em_timed_email_send(array('kind' => 'newsletter', 'subject' => $data['subject'], 'preheader' => isset($data['preheader']) ? $data['preheader'] : '', 'html' => $data['body']) + (isset($data['from']) && is_array($data['from']) ? $data['from'] : array()), $email, '', $nid !== '' ? array('email_id' => $nid, 'subscriber_id' => em_newsletter_sub_id($email)) : null);
+            em_newsletter_log(isset($data['newsletter_id']) ? $data['newsletter_id'] : '', $email, $ok);
             continue;
         }
         wp_mail($email, $data['subject'], em_outgoing_email_html($data['body'], $data['subject'], isset($data['preheader']) ? $data['preheader'] : '', $email), $headers);
@@ -535,6 +588,8 @@ function em_get_list_handler(WP_REST_Request $request)
 
     $auto_enroll_rules = em_get_list_auto_enroll_rules($list_id);
     $list->auto_enroll_rules = $auto_enroll_rules;
+    // 2026-11-22: the View popup read subscriber_count from here and always showed 0; same count as the Lists table.
+    $list->subscriber_count = em_get_list_subscriber_count($list_id);
 
     return array(
         'success' => true,

@@ -103,6 +103,9 @@ class EM_Postings
         add_action('wp_ajax_em_member_resend_confirmation', [$this, 'ajax_member_resend_confirmation']);
         // Applicants confirm their email first (same as the launch flow); confirming releases their applications.
         add_action('wu_transition_customer_email_verification', [$this, 'on_email_verified'], 20, 3);
+        // After an applicant verifies their email, send them to their profile
+        // instead of the default My Account > Memberships page.
+        add_filter('gdc_email_verified_redirect', [$this, 'applicant_verified_redirect'], 10, 2);
 
         // One-click approval links emailed to a step's designated approvers
         // (login required; the handler re-checks they're an eligible approver).
@@ -1718,6 +1721,14 @@ class EM_Postings
             $this->track_landing_source($posting);
         }
 
+        // 2026-12-01: the page can be designed elsewhere (gend-society Careers & Jobs > Apply page): the finished HTML
+        // passes through em_posting_landing_html. Unchanged when nothing filters it.
+        if (has_filter('em_posting_landing_html')) {
+            ob_start();
+            $this->render_landing($posting);
+            echo apply_filters('em_posting_landing_html', (string) ob_get_clean(), $posting); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+            exit;
+        }
         $this->render_landing($posting);
         exit;
     }
@@ -2036,9 +2047,8 @@ class EM_Postings
             }
         }
 
-        if (!empty($step['list_id'])) {
-            $this->add_applicant_to_list_id($answers, (int) $step['list_id']);
-        }
+        // List enrollment is deferred to complete_step() so it fires at step
+        // completion, not when the applicant first enters the step.
 
         // The approved step waits on no one: its role / list / emails have run
         // above, so the process is complete.
@@ -2118,6 +2128,14 @@ class EM_Postings
 
         $title = $process[$index]['title'] !== '' ? $process[$index]['title'] : sprintf(__('Step %d', 'email-manager'), $index + 1);
         $this->log_step_event($submission_id, $title, 'completed', $method, $by_user_id);
+
+        // Fire this step's list enrollment at completion (not at entry/advance time).
+        // This ensures step lists only fire when the step is actually completed,
+        // not when the applicant first enters the step.
+        if (!empty($process[$index]['list_id'])) {
+            if ($answers === null) $answers = get_post_meta($submission_id, '_chat_submission_data', true);
+            $this->add_applicant_to_list_id($answers, (int) $process[$index]['list_id'], $submission_id);
+        }
 
         if (isset($process[$index + 1])) {
             return $this->advance_applicant_to_step($posting, $submission_id, $index + 1, $answers);
@@ -2527,13 +2545,25 @@ class EM_Postings
     }
 
     /** Subscribe the applicant to a specific mailing list (per Apply Process step). */
-    private function add_applicant_to_list_id($answers, $list_id)
+    private function add_applicant_to_list_id($answers, $list_id, $submission_id = 0)
     {
         if (!$list_id || !function_exists('em_add_subscriber')) return;
         $email = class_exists('EM_Applications') ? EM_Applications::extract_email_from_submission($answers) : '';
+        $name  = class_exists('EM_Applications') ? EM_Applications::extract_name_from_submission($answers, '') : '';
+        // Registration-only forms store a JSON blob, not a plain email field — fall back
+        // to the account that submitted the form (same logic as advance_applicant_to_step).
+        if ($email === '' && $submission_id && class_exists('EM_Applications')) {
+            $acct = self::submission_account($submission_id, $answers);
+            if ($acct) {
+                $email = (string) $acct->user_email;
+                if ($name === '') {
+                    $name = trim((string) $acct->first_name) !== '' ? (string) $acct->first_name : (string) $acct->display_name;
+                }
+            }
+        }
         if (!$email) return;
 
-        $name  = EM_Applications::extract_name_from_submission($answers, '');
+        $name  = $name !== '' ? $name : '';
         $first = $name; $last = '';
         if ($name !== '' && strpos($name, ' ') !== false) {
             $parts = explode(' ', $name, 2);
@@ -2607,7 +2637,7 @@ class EM_Postings
         $thankyou = [
             'mode'         => $ty_mode,
             'message'      => wp_kses_post(wp_unslash($_POST['ty_message'] ?? '')),
-            'redirect_url' => esc_url_raw(wp_unslash($_POST['ty_redirect_url'] ?? '')),
+            'redirect_url' => esc_url_raw(trim(wp_unslash($_POST['ty_redirect_url'] ?? ''))),
             'page_id'      => 0,
         ];
 
@@ -2724,6 +2754,9 @@ class EM_Postings
         if ($form_id && get_post($form_id)) {
             if ($ty_mode === 'redirect' && $thankyou['redirect_url']) {
                 update_post_meta($form_id, '_chat_form_redirect_url', $thankyou['redirect_url']);
+                update_post_meta($form_id, '_chat_form_thank_you_message', '');
+            } elseif ($ty_mode === 'redirect' && !$thankyou['redirect_url']) {
+                // Mode is redirect but URL was empty/stripped — preserve existing redirect URL, just clear message.
                 update_post_meta($form_id, '_chat_form_thank_you_message', '');
             } elseif ($ty_mode === 'page' && !empty($thankyou['page_id'])) {
                 update_post_meta($form_id, '_chat_form_redirect_url', get_permalink($thankyou['page_id']));
@@ -3129,6 +3162,46 @@ class EM_Postings
         return $n;
     }
 
+    /**
+     * gdc_email_verified_redirect filter: if the customer who just verified
+     * their email has held application submissions, send them to their member
+     * profile instead of the default My Account > Memberships page.
+     * Regular web-app sign-ups (no held submissions) are unaffected.
+     */
+    public function applicant_verified_redirect($url, $customer)
+    {
+        if (!$customer || !method_exists($customer, 'get_user_id')) return $url;
+        $uid = (int) $customer->get_user_id();
+        if ($uid < 1) return $url;
+        // If this verification was triggered by an application, the META_EMAIL_HOLD
+        // may already have been deleted by release_email_holds() (which runs first
+        // via wu_transition_customer_email_verification at priority 20). Check the
+        // application history instead — any submission tagged to a posting and
+        // authored/linked to this user is enough.
+        $has_application = !empty(get_posts([
+            'post_type'   => 'chat_submission',
+            'post_status' => 'any',
+            'numberposts' => 1,
+            'author'      => $uid,
+            'meta_key'    => self::SUBMISSION_TAG,
+            'meta_compare'=> 'EXISTS',
+            'fields'      => 'ids',
+        ]));
+        if (!$has_application && class_exists('EM_Applications')) {
+            $has_application = !empty(get_posts([
+                'post_type'   => 'chat_submission',
+                'post_status' => 'any',
+                'numberposts' => 1,
+                'meta_query'  => [
+                    ['key' => self::SUBMISSION_TAG,              'compare' => 'EXISTS'],
+                    ['key' => EM_Applications::APPLICANT_USER_META, 'value' => $uid],
+                ],
+                'fields'      => 'ids',
+            ]));
+        }
+        return $has_application ? home_url('/members/me') : $url;
+    }
+
     /** Admin: confirm a member's email by hand (support cases). Releases their applications too. */
     public function admin_confirm_email($user_id)
     {
@@ -3399,7 +3472,7 @@ class EM_Postings
         $thankyou = [
             'mode'         => $ty_mode,
             'message'      => wp_kses_post((string) $request->get_param('ty_message')),
-            'redirect_url' => esc_url_raw((string) $request->get_param('ty_redirect_url')),
+            'redirect_url' => esc_url_raw(trim((string) $request->get_param('ty_redirect_url'))),
             'page_id'      => 0,
         ];
 
@@ -3494,6 +3567,9 @@ class EM_Postings
         if ($form_id && get_post($form_id)) {
             if ($ty_mode === 'redirect' && $thankyou['redirect_url']) {
                 update_post_meta($form_id, '_chat_form_redirect_url', $thankyou['redirect_url']);
+                update_post_meta($form_id, '_chat_form_thank_you_message', '');
+            } elseif ($ty_mode === 'redirect' && !$thankyou['redirect_url']) {
+                // Mode is redirect but URL was empty/stripped — preserve existing redirect URL, just clear message.
                 update_post_meta($form_id, '_chat_form_thank_you_message', '');
             } elseif ($ty_mode === 'page' && !empty($thankyou['page_id'])) {
                 update_post_meta($form_id, '_chat_form_redirect_url', get_permalink($thankyou['page_id']));
@@ -3731,16 +3807,16 @@ class EM_Postings
                 </div>
             </div>
 
-            <div class="gdc-email-panel em-reveal" style="--em-i:0;">
-                <div class="gdc-email-panel__header">
-                    <div>
-                        <h3><?php esc_html_e('Application Postings', 'email-manager'); ?></h3>
-                        <p class="description"><?php esc_html_e('Each posting is a complete funnel: a landing page, its own form, a thank-you experience, emails, and analytics.', 'email-manager'); ?></p>
+            <div class="gdc-email-panel em-reveal em-sk em-sk--applications" style="--em-i:0;">
+                <div class="gdc-email-panel__header em-sk-head">
+                    <div class="em-sk-head__text">
+                        <span class="em-sk-eyebrow"><?php esc_html_e('Applications', 'email-manager'); ?></span>
+                        <h2 class="em-sk-title"><?php esc_html_e('Postings that bring people in', 'email-manager'); ?></h2>
+                        <p class="em-sk-lead"><?php esc_html_e('Each posting is a complete funnel: a landing page, its own form, a thank-you message, emails and analytics.', 'email-manager'); ?></p>
                     </div>
-                    <button type="button" class="button button-primary em-posting-new">
-                        <span class="dashicons dashicons-plus-alt" style="margin-top:3px;"></span>
-                        <?php esc_html_e('New Posting', 'email-manager'); ?>
-                    </button>
+                    <div class="em-sk-head__actions">
+                        <button type="button" class="em-sk-btn em-posting-new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><?php esc_html_e('New Posting', 'email-manager'); ?></button>
+                    </div>
                 </div>
 
                 <div class="em-posting-grid" id="em-posting-grid">

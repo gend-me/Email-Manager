@@ -138,9 +138,9 @@
     -webkit-overflow-scrolling: touch;
 }
 .chat-form-container:has(.chat-account-widget) .chat-messages {
-    flex: 0 1 auto;
+    flex: 0 0 auto;              /* never squeezed below its content: the first message stays readable (owner 2026-11-27) */
     min-height: 72px;
-    max-height: 26vh;
+    max-height: 42vh;
 }
 .chat-account-widget { width: 100%; }
 .chat-account-widget .account-terms { display: flex; align-items: flex-start; gap: 10px; width: 100%; margin: 4px 0 10px; font-size: 13px; line-height: 1.45; text-align: left; cursor: pointer; }
@@ -148,12 +148,12 @@
 .chat-account-widget .account-terms-link { margin-left: 4px; text-decoration: underline; }
 @media (max-width: 600px) {
     .chat-form-container { max-height: 92vh; max-height: 92dvh; margin: 10px auto; }
-    .chat-form-container:has(.chat-account-widget) .chat-messages { max-height: 18vh; }
+    .chat-form-container:has(.chat-account-widget) .chat-messages { max-height: 36vh; max-height: 36dvh; }
     .chat-account-widget .chat-input { min-height: 44px; font-size: 16px; }   /* 16px: no iOS zoom on focus */
     .chat-account-widget .chat-submit-btn { min-height: 48px; }
 }
 @media (max-height: 640px) {
-    .chat-form-container:has(.chat-account-widget) .chat-messages { max-height: 14vh; }
+    .chat-form-container:has(.chat-account-widget) .chat-messages { max-height: 30vh; max-height: 30dvh; }
 }
 
 /* Text Input */
@@ -603,13 +603,14 @@
 
 .account-tab {
     flex: 1;
-    padding: 8px 12px;
-    background: rgba(255, 255, 255, 0.6);
+    min-height: 44px;
+    padding: 10px 12px;
+    background: rgba(102, 126, 234, 0.14);
     border: none;
     cursor: pointer;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
-    color: #667eea;
+    color: #8b9cf5;
     transition: background 0.2s ease, color 0.2s ease;
 }
 
@@ -619,7 +620,7 @@
 }
 
 .account-tab:not(.active):hover {
-    background: rgba(102, 126, 234, 0.1);
+    background: rgba(102, 126, 234, 0.26);
 }
 
 /* Tab content panels */
@@ -1108,3 +1109,10 @@
 .chat-terms-modal__body { padding: 16px 20px; overflow-y: auto; font-size: 14px; line-height: 1.65; }
 .chat-terms-modal__body a { color: #818cf8; }
 .chat-terms-modal__foot { padding: 14px 20px; border-top: 1px solid rgba(148, 163, 184, 0.18); text-align: right; }
+
+/* Owner 2026-11-27: the conversation keeps a usable height in every view (long option lists scroll instead of
+   squeezing the messages), and a one-question flow does not show "Question 1 of 1". */
+.chat-form-container .chat-messages { min-height: min(180px, 28vh); }
+.chat-form-container .chat-input-area { max-height: 50vh; }
+.chat-form-container:has(.chat-account-widget) .chat-input-area { max-height: none; }
+.chat-form-container .chat-progress-wrapper.is-single:not(:has([data-wd])) { display: none !important; }
