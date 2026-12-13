@@ -118,7 +118,7 @@ function em_ats_group_scope()
     if (in_array($action, $posting_ops, true)) {
         $pid = absint($_POST['posting_id'] ?? 0);
         if (!$pid || em_posting_group_id($pid) !== $gid) return 0;
-        if (!current_user_can('manage_options') && !em_posting_group_safe($pid)) return 0;
+        if (!( is_super_admin() || ( is_main_site() && current_user_can( 'manage_options' ) ) ) && !em_posting_group_safe($pid)) return 0;
     }
     return $memo = $gid;
 }
@@ -175,7 +175,7 @@ function em_careers_group_panel($gid)
     $gid = (int) $gid;
     $uid = get_current_user_id();
     $mgr = em_group_can_manage_careers($uid, $gid);
-    $site_admin = current_user_can('manage_options');
+    $site_admin = ( is_super_admin() || ( is_main_site() && current_user_can( 'manage_options' ) ) );
     $posts = em_group_postings($gid, !$mgr);
     $careers = em_careers_page_url();
     $ver = (defined('EMAIL_MANAGER_VERSION') ? EMAIL_MANAGER_VERSION : '1') . '-' . (int) @filemtime(EMAIL_MANAGER_PATH . 'assets/em-careers-group.css');
@@ -231,7 +231,7 @@ add_filter('em_posting_payload', function ($payload, $posting) {
 }, 10, 2);
 
 add_action('em_posting_saved', function ($posting_id) {
-    if (!current_user_can('manage_options') || !isset($_POST['group_id'])) return;
+    if (!( is_super_admin() || ( is_main_site() && current_user_can( 'manage_options' ) ) ) || !isset($_POST['group_id'])) return;
     $gid = absint($_POST['group_id']);
     if ($gid && function_exists('groups_get_group') && !empty(groups_get_group($gid)->id)) update_post_meta($posting_id, '_em_posting_group', $gid);
     else delete_post_meta($posting_id, '_em_posting_group');
