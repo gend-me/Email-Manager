@@ -284,7 +284,7 @@ class EM_Support
             wp_mail($email, $subject, $body);
         }
         if (!empty($settings['notify_admin']) && !empty($settings['admin_email'])) {
-            $admin_subject = sprintf('[%s] Ticket #%d → %s', get_bloginfo('name'), $submission_id, $status_label);
+            $admin_subject = sprintf('[%s] Ticket #%d → %s', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ), $submission_id, $status_label);
             $admin_body    = sprintf("Ticket #%d status changed to: %s\nCustomer: %s <%s>\n", $submission_id, $status_label, $name ?: '(unknown)', $email ?: '(none)');
             wp_mail($settings['admin_email'], $admin_subject, $admin_body);
         }
