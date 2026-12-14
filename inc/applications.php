@@ -375,7 +375,7 @@ class EM_Applications
             wp_mail($email, $subject, $body);
         }
         if (!empty($settings['notify_admin']) && !empty($settings['admin_email'])) {
-            $admin_subject = sprintf('[%s] Applicant moved to %s', get_bloginfo('name'), $stage_label);
+            $admin_subject = sprintf('[%s] Applicant moved to %s', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ), $stage_label);
             $admin_body    = sprintf("Submission #%d moved to: %s\n\nApplicant: %s\nEmail: %s\n",
                 $submission_id, $stage_label, $name ?: '(unknown)', $email ?: '(none)');
             wp_mail($settings['admin_email'], $admin_subject, $admin_body);

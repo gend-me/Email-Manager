@@ -258,7 +258,7 @@ function em_render_email_manager_page()
             'description' => __('Sent to the site admin when a new user registers.', 'email-manager'),
             'recipient'   => __('Admin', 'email-manager'),
             'section'     => 'store',
-            'subject'     => sprintf('[%s] New User Registration', get_bloginfo('name')),
+            'subject'     => sprintf('[%s] New User Registration', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES )),
         ),
         array(
             'id'          => 'new_user_welcome',
@@ -266,7 +266,7 @@ function em_render_email_manager_page()
             'description' => __('Sent to the new user with their login credentials.', 'email-manager'),
             'recipient'   => __('New User', 'email-manager'),
             'section'     => 'store',
-            'subject'     => sprintf('[%s] Your username and password', get_bloginfo('name')),
+            'subject'     => sprintf('[%s] Your username and password', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES )),
         ),
         array(
             'id'          => 'password_reset',
@@ -274,7 +274,7 @@ function em_render_email_manager_page()
             'description' => __('Sent to users who request a password reset link.', 'email-manager'),
             'recipient'   => __('User', 'email-manager'),
             'section'     => 'store',
-            'subject'     => sprintf('[%s] Password Reset', get_bloginfo('name')),
+            'subject'     => sprintf('[%s] Password Reset', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES )),
         ),
         array(
             'id'          => 'email_change_confirmation',
@@ -282,7 +282,7 @@ function em_render_email_manager_page()
             'description' => __('Sent to users when they change their email address.', 'email-manager'),
             'recipient'   => __('User', 'email-manager'),
             'section'     => 'store',
-            'subject'     => sprintf('[%s] Email Change Request', get_bloginfo('name')),
+            'subject'     => sprintf('[%s] Email Change Request', wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES )),
         ),
     );
 

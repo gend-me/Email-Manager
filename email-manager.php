@@ -145,10 +145,10 @@ function em_resolve_email_data_by_id( $id ) {
 
     // 1. WordPress core / account emails
     $core_ids = array(
-        'new_user_registration' => array( 'section' => 'account', 'label' => 'New User Registration', 'subject' => '[' . get_bloginfo('name') . '] New User Registration' ),
-        'new_user_welcome'      => array( 'section' => 'account', 'label' => 'New User Welcome',      'subject' => '[' . get_bloginfo('name') . '] Your username and password' ),
-        'password_reset'        => array( 'section' => 'account', 'label' => 'Password Reset',        'subject' => '[' . get_bloginfo('name') . '] Password Reset' ),
-        'email_change_confirmation' => array( 'section' => 'account', 'label' => 'Email Change Confirmation', 'subject' => '[' . get_bloginfo('name') . '] Email Change Confirmation' ),
+        'new_user_registration' => array( 'section' => 'account', 'label' => 'New User Registration', 'subject' => '[' . wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) . '] New User Registration' ),
+        'new_user_welcome'      => array( 'section' => 'account', 'label' => 'New User Welcome',      'subject' => '[' . wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) . '] Your username and password' ),
+        'password_reset'        => array( 'section' => 'account', 'label' => 'Password Reset',        'subject' => '[' . wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) . '] Password Reset' ),
+        'email_change_confirmation' => array( 'section' => 'account', 'label' => 'Email Change Confirmation', 'subject' => '[' . wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) . '] Email Change Confirmation' ),
     );
     if ( isset( $core_ids[ $id ] ) ) {
         return array_merge( array( 'id' => $id, 'html' => '', 'description' => '' ), $core_ids[ $id ] );
