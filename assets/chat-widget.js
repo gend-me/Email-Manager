@@ -334,7 +334,7 @@
               <span class="em-chat-peek-name">${it.display_name || 'New message'}</span>
               <span class="em-chat-peek-time">now</span>
             </div>
-            ${it.excerpt && html`<p class="em-chat-peek-text">${it.excerpt}</p>`}
+            ${it.excerpt && html`<p class="em-chat-peek-text">${emDecode(it.excerpt)}</p>`}
             <div class="em-chat-peek-acts">
               <button type="button" class="em-chat-peek-btn is-primary" onClick=${function () { props.onReply(it); }}>Reply</button>
               <button type="button" class="em-chat-peek-btn" onClick=${function () { props.onLater(it); }}>Later</button>
@@ -364,7 +364,7 @@
                     key=${it.thread_id}
                     class=${'em-chat-dock-chip' + (it.is_agent ? ' is-agent' : (it.project_id ? ' is-project' : ''))}
                     style=${{ '--em-i': i }}
-                    title=${it.display_name + (it.excerpt ? ' — ' + it.excerpt : '')}
+                    title=${it.display_name + (it.excerpt ? ' — ' + emDecode(it.excerpt) : '')}
                     aria-label=${it.display_name + ' sent ' + n + ' new message' + (it.unread === 1 ? '' : 's')}
                     onClick=${function () { props.onOpen(it); }}>
                     <span class="em-chat-dock-halo" aria-hidden="true"></span>
@@ -402,8 +402,8 @@
             <span class="em-chat-toast-body">
               <span class="em-chat-toast-kicker">New email · ${it.inbox}</span>
               <span class="em-chat-toast-from">${it.from_name}</span>
-              <span class="em-chat-toast-subject">${it.subject || '(no subject)'}</span>
-              ${it.excerpt && html`<span class="em-chat-toast-excerpt">${it.excerpt}</span>`}
+              <span class="em-chat-toast-subject">${emDecode(it.subject) || '(no subject)'}</span>
+              ${it.excerpt && html`<span class="em-chat-toast-excerpt">${emDecode(it.excerpt)}</span>`}
             </span>
             <button type="button" class="em-chat-toast-x" aria-label="Dismiss"
               onClick=${function (e) { e.stopPropagation(); props.onDismiss(it); }}>×</button>
@@ -8163,7 +8163,7 @@
                             <img class="em-chat-row-avatar" src=${other.avatar_url} alt="" />
                             <span class="em-chat-row-id">
                               <span class="em-chat-row-name">${other.display_name || '(unknown)'}${t.is_agent ? html`<span class="em-chat-row-tag">AGENT</span>` : (t.project_id ? html`<span class="em-chat-row-tag is-project">PROJECT</span>` : null)}</span>
-                              <span class="em-chat-row-sub">${t.last_message_excerpt || ''}</span>
+                              <span class="em-chat-row-sub">${emDecode(t.last_message_excerpt)}</span>
                             </span>
                             <span class="em-chat-row-meta">
                               <span class="em-chat-row-time">${formatTime(t.last_at)}</span>
