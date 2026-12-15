@@ -8246,6 +8246,32 @@
                 restGet('projects/' + state.thread.project_id + '/members').then(function (d) { setMem(d); if (typeof d.muted === 'boolean') setMuted(d.muted); }).catch(function (e) { setMem({ err: cleanError(e), members: [] }); });
             }
         }
+        // 2026-12-15 (owner: "the project chat widgets that popup don't have any direct link to the project"): Open
+        // project pops the project's workspace up right here, the way the chat's Projects tab does (emLoadPmWorkspace +
+        // emOpenPmDrawer); when that cannot load, it goes to the project on the Apps page (?pm_open=).
+        var openingProjState = useState(false); var openingProj = openingProjState[0], setOpeningProj = openingProjState[1];
+        function openProject() {
+            var pid = +(state.thread.project_id || props.thread.project_id || 0);
+            if (!pid || openingProj) return;
+            var gid = +(state.thread.project_group_id || props.thread.project_group_id || (mem && mem.group_id) || 0);
+            var url = state.thread.project_url || props.thread.project_url || (mem && mem.open_url) || '';
+            setOpeningProj(true);
+            (gid ? Promise.resolve(null) : restGet('projects/' + pid + '/members').then(function (d) { setMem(d); return d; }))
+                .then(function (d) {
+                    if (d) { gid = +(d.group_id || 0); url = url || d.open_url || ''; }
+                    apiFetch({ url: wpJsonRoot + 'psoo-pm/v1/me/active-project', method: 'POST', data: { project_id: pid } }).catch(function () {});
+                    if (!gid) return false;
+                    return emLoadPmWorkspace(gid).then(function (ok) {
+                        if (ok && window.PM && window.PM.openProjectDrawer) { emOpenPmDrawer(pid); return true; }
+                        return false;
+                    });
+                })
+                .catch(function () { return false; })
+                .then(function (done) {
+                    setOpeningProj(false);
+                    if (!done && url) window.location.href = url;
+                });
+        }
         function toggleMute() {
             var next = !muted; setMuted(next);
             if (state.thread.id) restPost('threads/' + state.thread.id + '/mute', { muted: next ? '1' : '0' }).catch(function () { setMuted(!next); });
@@ -8483,9 +8509,11 @@
             <header class="em-chat-box-header" onClick=${function () { if (!props.embedded) setCollapsed(!collapsed); }}>
               ${props.embedded && html`<button type="button" class="em-chat-box-back" onClick=${function (e) { e.stopPropagation(); props.onBack && props.onBack(); }} aria-label="Back to conversations">‹</button>`}
               <img class="em-chat-box-avatar" src=${other.avatar_url || ''} alt="" />
-              <span class="em-chat-box-name">${other.display_name}${props.thread.as_user ? html`<span class="em-chat-box-as">as ${props.thread.as_name || state.thread.as_name || 'agent'}</span>` : null}</span>
+              <span class="em-chat-box-name">${isGroup && state.thread.project_id ? html`<button type="button" class="em-chat-box-name-link" onClick=${function (e) { e.stopPropagation(); openProject(); }} title="Open this project’s workspace">${other.display_name}</button>` : other.display_name}${props.thread.as_user ? html`<span class="em-chat-box-as">as ${props.thread.as_name || state.thread.as_name || 'agent'}</span>` : null}</span>
               ${isGroup && html`
                 <span class="em-cx-acts" onClick=${function (e) { e.stopPropagation(); }}>
+                  ${state.thread.project_id && html`<button type="button" class="em-cx-act is-primary em-cx-act--open" onClick=${openProject} disabled=${openingProj} title="Open this project’s workspace" aria-label="Open this project’s workspace">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg><span>${openingProj ? 'Opening…' : 'Open project'}</span></button>`}
                   <button type="button" class=${'em-cx-act' + (dlg === 'members' ? ' is-on' : '')} onClick=${openMembers} title="Workspace members">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Members</span></button>
                   <button type="button" class=${'em-cx-act' + (muted ? ' is-warn' : '')} onClick=${toggleMute} disabled=${!state.thread.id} title=${muted ? 'Unmute: pop up new messages again' : 'Mute: new messages won’t pop up'}>
