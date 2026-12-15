@@ -336,6 +336,8 @@ function em_chat_thread_summary($thread_id, $for_user_id, $thread = null) {
         'muted'          => in_array((int) $thread_id, em_chat_muted_threads((int) $for_user_id), true),
         'project_title'  => $group ? $group['title'] : '',
         'project_avatar' => $group ? $group['avatar'] : '',
+        'project_group_id' => $group ? (int) $group['group_id'] : 0,   // 2026-12-15: Open project in the chat box
+        'project_url'      => $group ? (string) $group['url'] : '',
     );
 }
 
@@ -347,7 +349,20 @@ function em_chat_thread_group_info($thread_id) {
     $p      = PSOO_PM_Projects::get($pid);
     $gid    = (int) PSOO_PM_Projects::get_group_id($pid);
     $avatar = ($gid && function_exists('bp_core_fetch_avatar')) ? (string) bp_core_fetch_avatar(array('item_id' => $gid, 'object' => 'group', 'type' => 'thumb', 'html' => false)) : '';
-    return array('project_id' => $pid, 'title' => ($p && ! empty($p->title)) ? (string) $p->title : __('Workspace chat', 'email-manager'), 'avatar' => $avatar);
+    return array('project_id' => $pid, 'title' => ($p && ! empty($p->title)) ? (string) $p->title : __('Workspace chat', 'email-manager'), 'avatar' => $avatar,
+        'group_id' => $gid, 'url' => em_chat_project_url($pid));
+}
+
+/**
+ * The project workspace a workspace chat is about, for the viewer (owner 2026-12-15: "the project chat widgets that
+ * popup don't have any direct link to the project"): their Apps page with ?pm_open=<project>, which opens it
+ * (projects plugin, pm-admin.js). The chat box opens it in place when it can (Open project); this is the fallback.
+ */
+function em_chat_project_url($pid) {
+    $me = get_current_user_id();
+    if (! $me || ! function_exists('bp_members_get_user_url')) return '';
+    $slug = function_exists('bp_get_groups_slug') ? bp_get_groups_slug() : 'groups';
+    return add_query_arg('pm_open', (int) $pid, trailingslashit(bp_members_get_user_url($me)) . $slug . '/');
 }
 
 function em_chat_message_to_array($message, $for_user_id) {
@@ -1313,6 +1328,8 @@ function em_chat_rest_project_members(WP_REST_Request $r) {
         'can_invite' => $can,
         'invite_url' => $can ? add_query_arg(array('pm_open' => $pid, 'pm_members' => 1), trailingslashit($base) . 'groups/') : '',
         'muted' => ($tid = (function_exists('psoo_pm_ws_thread_id') ? psoo_pm_ws_thread_id($pid) : 0)) ? in_array($tid, em_chat_muted_threads($me), true) : false,
+        'group_id' => (int) PSOO_PM_Projects::get_group_id($pid),   // 2026-12-15: Open project in the chat box
+        'open_url' => em_chat_project_url($pid),
     ));
 }
 

@@ -3434,6 +3434,9 @@ body .psoo-pm-modal { z-index: 1000006 !important; }
 .em-chat-box:not(.em-chat-box--embedded) .em-cx-act span { display: none; }
 .em-chat-box:not(.em-chat-box--embedded) .em-cx-act { width: 30px; height: 30px; padding: 0; justify-content: center; }
 @media (max-width: 720px) { .em-cx-act span { display: none; } .em-cx-act { width: 32px; padding: 0; justify-content: center; } }
+/* 2026-12-15: a workspace chat's name opens the project workspace (with the Open project button). */
+.em-chat-box-name-link { appearance: none; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; text-decoration: underline; text-decoration-color: rgba(255,255,255,.3); text-underline-offset: 3px; }
+.em-chat-box-name-link:hover, .em-chat-box-name-link:focus-visible { text-decoration-color: currentColor; }
 .em-cx-panel { display: flex; flex-direction: column; gap: 10px; margin: 4px 4px 14px; padding: 14px; border-radius: 16px; background: rgba(13,18,32,.92); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 18px 40px -24px rgba(0,0,0,.8); animation: emCxIn .2s ease both; }
 .em-cx-panel.is-danger { border-color: rgba(248,113,113,.35); }
 .em-cx-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
