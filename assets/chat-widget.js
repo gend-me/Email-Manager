@@ -667,10 +667,18 @@
             // On mobile we collapse the switcher panel.
             if (isMobile) setOpen(false);
         }
-        function closeBox(idx) {
-            var next = openBoxes.slice();
-            next.splice(idx, 1);
-            setOpenBoxes(next);
+        // 2026-12-15: a box closes after its exit animation, so it is found again by identity (or thread id) in the
+        // list as it stands then, not by an index from an earlier render.
+        function closeBox(idx, th) {
+            setOpenBoxes(function (cur) {
+                var k = th ? cur.indexOf(th) : -1;
+                if (k < 0 && th && th.id) k = cur.findIndex(function (b) { return b.id === th.id; });
+                if (k < 0 && !th) k = idx;
+                if (k < 0 || k >= cur.length) return cur;
+                var next = cur.slice();
+                next.splice(k, 1);
+                return next;
+            });
         }
         function openSwitcher(thread) {
             pushBox(thread);
@@ -737,7 +745,7 @@
                 return html`<${ChatBox}
                   key=${th.id || ('new-' + i)}
                   thread=${th}
-                  onClose=${function () { closeBox(i); }}
+                  onClose=${function () { closeBox(i, th); }}
                   onUpdate=${function (updated) {
                       var next = openBoxes.slice();
                       next[i] = updated;
@@ -8208,6 +8216,17 @@
         var state = st[0], setState = st[1];
         var draftState = useState(''); var draft = draftState[0], setDraft = draftState[1];
         var collapsedState = useState(false); var collapsed = collapsedState[0], setCollapsed = collapsedState[1];
+        // 2026-12-15 (owner): a pop-up box opens cinematically (CSS) and plays its exit before it is removed.
+        var closingState = useState(false); var closing = closingState[0], setClosing = closingState[1];
+        var onCloseRef = useRef(null); onCloseRef.current = props.onClose;
+        function closeAnimated() {
+            if (closing) return;
+            var still = false;
+            try { still = !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { still = false; }
+            if (still || props.embedded) { if (onCloseRef.current) onCloseRef.current(); return; }
+            setClosing(true);
+            setTimeout(function () { if (onCloseRef.current) onCloseRef.current(); }, 460);
+        }
         var sendingState = useState(false); var sending = sendingState[0], setSending = sendingState[1];
         var scrollRef = useRef(null);
         // Smoothness: a typing indicator while the other side (an agent / a chatflow's next question) is replying,
@@ -8505,7 +8524,7 @@
             : ((state.thread.others && state.thread.others[0]) || { display_name: '(no recipient)', avatar_url: '' });
         var isGroup = !!state.thread.is_group;
         return html`
-          <div class=${'em-chat-box ' + (collapsed ? 'is-collapsed' : '') + (props.embedded ? ' em-chat-box--embedded' : '')}>
+          <div class=${'em-chat-box ' + (collapsed ? 'is-collapsed' : '') + (closing ? ' is-closing' : '') + (props.embedded ? ' em-chat-box--embedded' : '')}>
             <header class="em-chat-box-header" onClick=${function () { if (!props.embedded) setCollapsed(!collapsed); }}>
               ${props.embedded && html`<button type="button" class="em-chat-box-back" onClick=${function (e) { e.stopPropagation(); props.onBack && props.onBack(); }} aria-label="Back to conversations">‹</button>`}
               <img class="em-chat-box-avatar" src=${other.avatar_url || ''} alt="" />
@@ -8534,7 +8553,7 @@
                   ${rel.can_block && html`<button type="button" class=${'em-cx-act is-danger' + (rel.blocked ? ' is-on' : '')} disabled=${busy} onClick=${function () { if (rel.blocked) { relDo('block', { block: '0' }).catch(function () {}); } else { setDlgMsg(''); setDlg(dlg === 'block' ? '' : 'block'); } }} title=${rel.blocked ? 'Unblock this member' : 'Block this member'}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>${rel.blocked ? 'Unblock' : 'Block'}</span></button>`}
                 </span>`}
-              ${!props.embedded && html`<button type="button" class="em-chat-box-close" onClick=${function (e) { e.stopPropagation(); props.onClose && props.onClose(); }} aria-label="Close chat box">×</button>`}
+              ${!props.embedded && html`<button type="button" class="em-chat-box-close" onClick=${function (e) { e.stopPropagation(); closeAnimated(); }} aria-label="Close chat box">×</button>`}
             </header>
             ${!collapsed && html`
               <div class="em-chat-box-body" ref=${bindBody}>
