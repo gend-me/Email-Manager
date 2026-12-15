@@ -4496,3 +4496,59 @@ b.is-warn, .em-soc-inf-nums b.is-warn { color: #ffcf8a; }
     .em-soc-infpage-head .em-soc-aud-row { flex: 1 1 100%; }
     .em-soc-app-add { flex: 1 1 100%; }
 }
+
+/* ── Pop-up chat boxes start in the bottom-left corner (owner 2026-12-09) ──
+   New-message chat boxes used to open beside the top-left launcher. They now sit fixed to the viewport's
+   bottom-left corner (the widget root has no transform, so fixed is viewport-relative), side by side to the
+   right, and rise above Leo's bottom chat bar while that bar is showing (folded or hidden bar: flush corner). */
+.em-chat-widget--tl .em-chat-boxes {
+    --emc-boxes-bottom: 18px;
+    position: fixed; top: auto; right: auto; left: 18px; bottom: var(--emc-boxes-bottom);
+    align-items: flex-end; max-width: calc(100vw - 36px);
+}
+html:has(aipa-widget[data-ucb]:not([data-ucb="min"]):not([data-ucb="off"])) .em-chat-widget--tl .em-chat-boxes { --emc-boxes-bottom: 98px; }
+/* Short windows: keep a box clear of the launcher at the top. */
+.em-chat-widget--tl .em-chat-boxes > .em-chat-box:not(.is-collapsed) {
+    max-height: calc(100vh - var(--emc-boxes-bottom) - 96px);
+    max-height: calc(100dvh - var(--emc-boxes-bottom) - 96px);
+}
+
+/* ── Pop-up chat boxes: cinematic entrance and exit (owner 2026-12-15) ──
+   A box rises out of the corner in 3D with a blur and a magenta glow, its header, messages and composer following;
+   closing plays the reverse (chat-widget.js keeps the box for the 460 ms of .is-closing before removing it). */
+@keyframes emc-box-cine-in {
+    0%   { opacity: 0; transform: perspective(1200px) translateY(70px) rotateX(18deg) scale(.82); filter: blur(14px) brightness(1.8); }
+    55%  { opacity: 1; transform: perspective(1200px) translateY(-8px) rotateX(-2deg) scale(1.015); filter: blur(0) brightness(1.15); }
+    100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes emc-box-cine-glow {
+    0%   { box-shadow: 0 0 0 rgba(182, 8, 201, 0), 0 16px 48px rgba(0, 0, 0, .5); }
+    45%  { box-shadow: 0 0 0 1px rgba(224, 107, 255, .55), 0 0 70px rgba(182, 8, 201, .55), 0 0 140px rgba(110, 193, 228, .25); }
+    100% { box-shadow: 0 16px 48px rgba(0, 0, 0, .5); }
+}
+@keyframes emc-box-cine-out {
+    0%   { opacity: 1; transform: none; filter: blur(0) brightness(1); }
+    30%  { opacity: 1; transform: scale(1.02); filter: blur(0) brightness(1.2); box-shadow: 0 0 0 1px rgba(224, 107, 255, .5), 0 0 60px rgba(182, 8, 201, .5); }
+    100% { opacity: 0; transform: perspective(1200px) translateY(60px) rotateX(-12deg) scale(.8); filter: blur(12px) brightness(1.7); }
+}
+@keyframes emc-box-part-in {
+    from { opacity: 0; transform: translateY(14px); filter: blur(4px); }
+    to   { opacity: 1; transform: none; filter: none; }
+}
+.em-chat-widget--tl .em-chat-boxes > .em-chat-box:not(.em-chat-box--embedded) {
+    transform-origin: bottom left;
+    animation: emc-box-cine-in .9s cubic-bezier(.16, 1, .3, 1) both, emc-box-cine-glow 1.4s ease-out both;
+}
+.em-chat-widget--tl .em-chat-boxes > .em-chat-box:not(.em-chat-box--embedded) > * { animation: emc-box-part-in .55s cubic-bezier(.16, 1, .3, 1) both; }
+.em-chat-widget--tl .em-chat-boxes > .em-chat-box:not(.em-chat-box--embedded) > :nth-child(1) { animation-delay: .22s; }
+.em-chat-widget--tl .em-chat-boxes > .em-chat-box:not(.em-chat-box--embedded) > :nth-child(2) { animation-delay: .32s; }
+.em-chat-widget--tl .em-chat-boxes > .em-chat-box:not(.em-chat-box--embedded) > :nth-child(n+3) { animation-delay: .42s; }
+.em-chat-widget--tl .em-chat-boxes > .em-chat-box.is-closing {
+    animation: emc-box-cine-out .46s cubic-bezier(.55, 0, .75, .2) both;
+    pointer-events: none;
+}
+.em-chat-widget--tl .em-chat-boxes > .em-chat-box.is-closing > * { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+    .em-chat-widget--tl .em-chat-boxes > .em-chat-box,
+    .em-chat-widget--tl .em-chat-boxes > .em-chat-box > * { animation: none !important; }
+}
