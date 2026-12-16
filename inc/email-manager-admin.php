@@ -1058,16 +1058,18 @@ function em_render_email_manager_page()
                                             $em_impl_map = em_get_all_form_implementations();
                                             $basic_forms = get_posts(array('post_type' => 'basic_form', 'numberposts' => -1, 'post_status' => 'publish,draft'));
                                             if ($basic_forms):
-                                                foreach ($basic_forms as $post): ?>
+                                                foreach ($basic_forms as $post):
+                                                    $em_conn = class_exists('TF_Connected') ? TF_Connected::slug_of($post->ID) : ''; ?>
                                                     <tr>
                                                         <td><strong class="gdc-list-title"><?php echo esc_html($post->post_title ? $post->post_title : __('(no title)', 'email-manager')); ?></strong>
-                                                            <?php if ($post->post_status !== 'publish'): ?><span class="gdc-list-pill is-draft"><?php esc_html_e('Draft', 'email-manager'); ?></span><?php endif; ?></td>
-                                                        <td><input type="text" readonly
+                                                            <?php if ($post->post_status !== 'publish'): ?><span class="gdc-list-pill is-draft"><?php esc_html_e('Draft', 'email-manager'); ?></span><?php endif; ?>
+                                                            <?php if ($em_conn): ?><span class="gdc-list-pill"><?php esc_html_e('Connected', 'email-manager'); ?></span><?php endif; ?></td>
+                                                        <td><?php if ($em_conn): ?><span class="description"><?php esc_html_e('Built into its page', 'email-manager'); ?></span><?php else: ?><input type="text" readonly
                                                                 value="[basic_form id='<?php echo esc_attr($post->ID); ?>']"
-                                                                class="gdc-list-code" onclick="this.select();" /></td>
+                                                                class="gdc-list-code" onclick="this.select();" /><?php endif; ?></td>
                                                         <td><?php em_render_form_implementations($post->ID, 'basic_form', $em_impl_map); ?></td>
                                                         <td><?php
-                                                            if (class_exists('TF_Forms') && TF_Forms::get($post->ID)) {
+                                                            if (class_exists('TF_Forms') && ($em_conn || TF_Forms::get($post->ID))) {
                                                                 $em_tf = TF_Forms::funnel($post->ID, 30);
                                                                 $em_tf_sent = $em_tf ? (int) end($em_tf['rows'])['n'] : 0;
                                                                 $em_tf_open = $em_tf ? (int) $em_tf['opens'] : 0;

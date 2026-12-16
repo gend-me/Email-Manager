@@ -76,3 +76,16 @@
 .tf-stats__bar span { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, #7a9cff, #2563eb); }
 .tf-stats__note { margin: 4px 0 0; color: #b54708; font-size: 12px; }
 .tf-stats__dev { margin: 14px 0 0; color: #667085; }
+
+/* Connected forms (built by another plugin): wording and steps */
+.tf-conn__lead { margin: 4px 0 8px; font-size: 14px; color: #344054; }
+.tf-conn__tag { display: inline-block; margin-right: 6px; padding: 2px 8px; border-radius: 999px; background: #eef4ff; color: #3538cd; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+.tf-conn__links { margin: 0 0 14px; }
+.tf-conn__steps { margin: 0; padding: 0; list-style: none; counter-reset: tfc; display: grid; gap: 12px; }
+.tf-conn__step { counter-increment: tfc; margin: 0; padding: 14px 16px; border: 1px solid #eaecf0; border-radius: 10px; background: #fcfcfd; }
+.tf-conn__step h3 { margin: 0 0 8px; font-size: 14px; }
+.tf-conn__step h3::before { content: counter(tfc) ". "; color: #667085; }
+.tf-conn__field { margin: 8px 0 0; }
+.tf-conn__field label { display: block; margin: 0 0 4px; font-weight: 600; font-size: 12px; color: #475467; }
+.tf-conn__changed { display: block; margin-top: 4px; font-size: 12px; color: #b54708; }
+.tf-conn__note { margin: 14px 0 0; color: #667085; }

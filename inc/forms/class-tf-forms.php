@@ -261,7 +261,11 @@ final class TF_Forms
                 }
             }
         }
-        add_meta_box('tf_form_builder', __('Form', 'email-manager'), array(__CLASS__, 'render_builder'), 'basic_form', 'normal', 'high');
+        if (TF_Connected::slug_of($post->ID)) {
+            add_meta_box('tf_form_builder', __('Form', 'email-manager'), array('TF_Connected', 'render_box'), 'basic_form', 'normal', 'high');
+        } else {
+            add_meta_box('tf_form_builder', __('Form', 'email-manager'), array(__CLASS__, 'render_builder'), 'basic_form', 'normal', 'high');
+        }
         add_meta_box('tf_form_stats', __('Where people stop', 'email-manager'), array(__CLASS__, 'render_stats_box'), 'basic_form', 'normal', 'default');
     }
 
@@ -491,7 +495,7 @@ final class TF_Forms
     public static function guard_legacy_submit()
     {
         $id = isset($_POST['form_id']) ? (int) $_POST['form_id'] : 0; // phpcs:ignore WordPress.Security.NonceVerification -- the handler checks it.
-        if (!self::$passing && $id && self::is_step_form($id)) {
+        if (!self::$passing && $id && (self::is_step_form($id) || TF_Connected::slug_of($id))) {
             wp_send_json_error(__('Please use the form on the page.', 'email-manager'));
         }
     }
@@ -621,7 +625,7 @@ final class TF_Forms
         if (!check_ajax_referer('tf_form_track', 't', false) || !in_array($ev, self::EVENTS, true)) {
             wp_send_json_error(null, 403);
         }
-        $form = $id && 'publish' === get_post_status($id) ? self::get($id) : null;
+        $form = $id && 'publish' === get_post_status($id) ? (self::get($id) ?: TF_Connected::as_form($id)) : null;
         if (!$form || $step < 0 || $step > count($form['steps'])) {
             wp_send_json_error(null, 404);
         }
@@ -636,13 +640,19 @@ final class TF_Forms
             wp_send_json_success();
         }
         set_transient($rk, $count + 1, HOUR_IN_SECONDS);
+        self::bump($id, $ev, $step, $dev);
+        wp_send_json_success();
+    }
+
+    /** Add 1 to a form's count for today. */
+    public static function bump($id, $ev, $step, $dev)
+    {
         self::ensure_table();
         global $wpdb;
         $wpdb->query($wpdb->prepare(
             'INSERT INTO ' . self::table() . ' (form_id, day, ev, step, dev, n) VALUES (%d, %s, %s, %d, %s, 1) ON DUPLICATE KEY UPDATE n = n + 1',
             $id, current_time('Y-m-d'), $ev, $step, $dev
         ));
-        wp_send_json_success();
     }
 
     /** Totals for a form: [ ev => [ step => n ] ], plus 'dev' => [ d|t|m => opens ]. */
@@ -667,11 +677,21 @@ final class TF_Forms
     /** The funnel rows: label, count, share of opens, and how many stopped there. */
     public static function funnel($form_id, $days = 30)
     {
-        $form = self::get($form_id);
-        $t = self::totals($form_id, $days);
+        $form = self::get($form_id) ?: TF_Connected::as_form($form_id);
         if (!$form) {
             return array();
         }
+        if (!empty($form['funnel'])) {
+            // A connected form that keeps its own counts: its rows, first row = opens.
+            $rows = array_values((array) call_user_func($form['funnel'], $days));
+            $opens = $rows ? (int) $rows[0]['n'] : 0;
+            foreach ($rows as &$r) {
+                $r = array('label' => (string) $r['label'], 'n' => (int) $r['n'], 'stop' => (int) ($r['stop'] ?? 0), 'err' => (int) ($r['err'] ?? 0), 'pct' => $opens ? round((int) $r['n'] / $opens * 100) : 0);
+            }
+            unset($r);
+            return array('rows' => $rows, 'opens' => $opens, 'dev' => array(), 'fail' => 0, 'own' => 1);
+        }
+        $t = self::totals($form_id, $days);
         $opens = (int) array_sum((array) ($t['open'] ?? array()));
         $rows = array(array('label' => __('Opened the form', 'email-manager'), 'n' => $opens, 'stop' => 0));
         $rows[] = array('label' => __('Started filling it in', 'email-manager'), 'n' => (int) array_sum((array) ($t['start'] ?? array())), 'stop' => (int) (($t['close'][1] ?? 0)));
@@ -684,7 +704,7 @@ final class TF_Forms
                 'err'   => (int) ($t['err'][$i + 1] ?? 0),
             );
         }
-        $rows[] = array('label' => __('Sent', 'email-manager'), 'n' => (int) array_sum((array) ($t['done'] ?? array())), 'stop' => 0);
+        $rows[] = array('label' => !empty($form['sent']) ? $form['sent'] : __('Sent', 'email-manager'), 'n' => (int) array_sum((array) ($t['done'] ?? array())), 'stop' => 0);
         foreach ($rows as &$r) {
             $r['pct'] = $opens ? round($r['n'] / $opens * 100) : 0;
         }
@@ -725,6 +745,10 @@ final class TF_Forms
         }
         echo '</ol>';
         $dev = $f['dev'];
+        if (!empty($f['own'])) {
+            echo '</div>';
+            return;
+        }
         $tot = max(1, array_sum($dev));
         /* translators: 1: phone %, 2: tablet %, 3: computer % */
         echo '<p class="tf-stats__dev">' . esc_html(sprintf(__('Opened on phones %1$d%%, tablets %2$d%%, computers %3$d%%.', 'email-manager'), round(($dev['m'] ?? 0) / $tot * 100), round(($dev['t'] ?? 0) / $tot * 100), round(($dev['d'] ?? 0) / $tot * 100))) . '</p>';
@@ -737,3 +761,4 @@ final class TF_Forms
 }
 
 TF_Forms::boot();
+require_once __DIR__ . '/class-tf-connected.php';
