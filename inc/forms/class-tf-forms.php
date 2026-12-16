@@ -762,3 +762,4 @@ final class TF_Forms
 
 TF_Forms::boot();
 require_once __DIR__ . '/class-tf-connected.php';
+require_once __DIR__ . '/class-tf-mail.php';
