@@ -94,6 +94,7 @@
 		var at = 0, started = false, sent = false, busy = false, t0 = Date.now();
 		var reached = {}, finished = {};
 		var values = {};
+		var pickers = [];
 		var uid = 'tff' + def.id + (isPopup ? 'p' : 'i') + (++seq);
 
 		var root = el('div', 'tff' + (def.look && def.look.theme === 'dark' ? ' tff--dark' : '') + (isPopup ? ' tff--pop' : ' tff--inline'));
@@ -215,21 +216,48 @@
 				if (!f.required) { lg.appendChild(el('span', 'tff__opt', ' (' + (T.optional || 'optional') + ')')); }
 				fs.appendChild(lg);
 				if (help) { fs.appendChild(help); }
-				var cards = el('div', 'tff__cards' + (f.options.length > 4 ? ' is-many' : ''));
+				var photos = f.options.some(function (o) { return o.src; });
+				var media = photos || f.options.some(function (o) { return o.svg; });
+				var cards = el('div', 'tff__cards' + (f.options.length > 4 ? ' is-many' : '') + (media ? ' has-media' : '') + (photos ? ' has-photos' : ''));
+				if (media) {
+					var no = f.options.length;
+					cards.style.setProperty('--tff-cols', photos ? (no <= 3 ? no : no === 4 ? 2 : 3) : (no <= 4 ? no : no % 4 === 0 ? 4 : 3));
+				}
+				var pickable = { f: f, inputs: [] };
+				pickers.push(pickable);
 				f.options.forEach(function (o, oi) {
-					var c = el('label', 'tff__card-o');
+					var c = el('label', 'tff__card-o' + (o.src ? ' has-photo' : o.svg ? ' has-icon' : ''));
 					c.style.setProperty('--i', oi);
 					var inp = el('input');
 					inp.type = f.type === 'multi' ? 'checkbox' : 'radio';
 					inp.name = fidn;
 					inp.value = o.label;
 					describe(inp);
+					pickable.inputs.push({ inp: inp, o: o, si: si });
+					// The picture or icon only illustrates the answer; its words are the label.
+					var pic = null;
+					if (o.src) {
+						pic = el('span', 'tff__cmedia');
+						var im = el('img');
+						im.alt = '';
+						im.loading = 'lazy';
+						im.decoding = 'async';
+						if (o.srcset) { im.srcset = o.srcset; im.sizes = '(max-width: 560px) 46vw, 200px'; }
+						im.src = o.src;
+						pic.appendChild(im);
+					} else if (o.svg) {
+						pic = el('span', 'tff__cicon');
+						pic.appendChild(svg(o.svg));
+					}
+					if (pic) { pic.setAttribute('aria-hidden', 'true'); }
 					var txt = el('span', 'tff__ctext');
 					txt.appendChild(el('strong', '', o.label));
 					if (o.desc) { txt.appendChild(el('span', '', o.desc)); }
 					var chk = el('span', 'tff__check');
 					chk.appendChild(svg('<path d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'));
-					c.append(inp, txt, chk);
+					c.append(inp);
+					if (pic) { c.appendChild(pic); }
+					c.append(txt, chk);
 					inp.addEventListener('change', function () {
 						touch();
 						if (f.type === 'multi') {
@@ -468,6 +496,21 @@
 			focus: function () { var h = sent ? doneT : sections[at].querySelector('.tff__title'); if (h) { h.focus({ preventScroll: true }); } },
 			closed: function () { if (!sent) { track(def.id, 'close', at + 1); } },
 			opened: function () { track(def.id, 'open', 0); },
+			// Opened from "Plan a kitchen or bath": pre-pick the answers whose words are in the link (first step only).
+			pick: function (label) {
+				if (sent || at !== 0 || !label) { return; }
+				label = label.toLowerCase();
+				pickers.forEach(function (p) {
+					if (values[p.f.id] && values[p.f.id].length) { return; }
+					var hit = p.inputs.filter(function (x) {
+						return x.si === 0 && (x.o.match || '').split(',').some(function (w) { w = w.trim().toLowerCase(); return w && label.indexOf(w) > -1; });
+					});
+					if (!hit.length) { return; }
+					if (p.f.type !== 'multi') { hit = hit.slice(0, 1); }
+					hit.forEach(function (x) { x.inp.checked = true; });
+					values[p.f.id] = p.f.type === 'multi' ? hit.map(function (x) { return x.o.label; }) : hit[0].o.label;
+				});
+			},
 			isSent: function () { return sent; }
 		};
 	}
@@ -502,6 +545,7 @@
 		var p = popup(id);
 		if (!p || p.dlg.open) { return false; }
 		p.dlg._from = from || document.activeElement;
+		if (from && from.textContent && p.ctl.pick) { p.ctl.pick(from.textContent + ' ' + (from.getAttribute('aria-label') || '')); }
 		p.dlg.showModal();
 		p.ctl.focus();
 		p.ctl.opened();
@@ -522,9 +566,13 @@
 		var path = '';
 		try { var u = new URL(href, location.href); if (u.origin === location.origin) { path = norm(u.pathname); } } catch (e) {}
 		var hit = null;
-		Object.keys(forms).forEach(function (id) {
+		// A form limited to this page ("Only on these pages") wins over the site-wide ones.
+		var here = norm(location.pathname);
+		var onPage = function (id) { return (forms[id].display || {}).pages ? 1 : 0; };
+		Object.keys(forms).sort(function (x, y) { return onPage(y) - onPage(x); }).forEach(function (id) {
 			var d = forms[id].display || {};
 			if (hit || d.mode === 'inline') { return; }
+			if (d.pages && d.pages.split(',').map(function (s) { return norm(s.trim()); }).indexOf(here) < 0) { return; }
 			var texts = (d.texts || '').split(',').map(function (s) { return s.trim().toLowerCase(); }).filter(Boolean);
 			var paths = (d.paths || '').split(',').map(function (s) { return norm(s.trim()); }).filter(function (s) { return s !== '/' || (d.paths || '').trim() === '/'; });
 			if (!texts.length && !paths.length) { return; }

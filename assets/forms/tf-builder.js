@@ -86,6 +86,55 @@
 		var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
 	}
 
+	/* ------------------------------------------------------------------ answer pictures and icons */
+
+	var mediaOpen = {};
+	var ICONS = (window.tfFormsCfg && window.tfFormsCfg.icons) || {};
+	function svgIcon(markup) {
+		var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+		s.setAttribute('viewBox', '0 0 24 24');
+		s.setAttribute('aria-hidden', 'true');
+		s.innerHTML = markup; // the fixed icon set from TF_Forms::icons()
+		return s;
+	}
+	function clearMedia(o) { delete o.img; delete o.src; delete o.srcset; delete o.icon; delete o.svg; }
+	function mediaPanel(o, mkey) {
+		var p = el('div', 'tfb-omp');
+		var row = el('div', 'tfb-omp__row');
+		row.appendChild(el('span', 'tfb-in__l', 'Picture'));
+		row.appendChild(btn(o.src ? 'Change photo…' : 'Choose a photo…', '', function () {
+			if (!window.wp || !wp.media) { return; }
+			var fr = wp.media({ title: 'Choose a photo for this answer', library: { type: 'image' }, multiple: false, button: { text: 'Use this photo' } });
+			fr.on('select', function () {
+				var a = fr.state().get('selection').first().toJSON();
+				clearMedia(o);
+				o.img = a.id;
+				o.src = ((a.sizes && (a.sizes.medium || a.sizes.thumbnail)) || a).url;
+				save();
+				render();
+			});
+			fr.open();
+		}));
+		if (o.src || o.svg) { row.appendChild(btn('Remove', 'tfb-btn--danger', function () { clearMedia(o); save(); render(); })); }
+		p.appendChild(row);
+		p.appendChild(el('span', 'tfb-in__l', 'Or an icon'));
+		var grid = el('div', 'tfb-omp__icons');
+		Object.keys(ICONS).forEach(function (name) {
+			var b = el('button', 'tfb-oicon');
+			b.type = 'button';
+			b.title = name;
+			b.setAttribute('aria-label', 'Icon: ' + name);
+			b.setAttribute('aria-pressed', o.icon === name ? 'true' : 'false');
+			b.appendChild(svgIcon(ICONS[name]));
+			b.addEventListener('click', function () { clearMedia(o); o.icon = name; o.svg = ICONS[name]; save(); render(); });
+			grid.appendChild(b);
+		});
+		p.appendChild(grid);
+		p.appendChild(input('Pre-pick this answer when the link that opens the form says (optional)', o.match, function (v) { o.match = v; }, { ph: 'e.g. kitchen, bath', hint: 'Separate with commas. Works on the first step.' }));
+		p.appendChild(btn('Done', 'tfb-btn--link', function () { mediaOpen[mkey] = false; render(); }));
+		return p;
+	}
+
 	/* ------------------------------------------------------------------ render */
 
 	function render() {
@@ -239,6 +288,19 @@
 			ol.appendChild(el('span', 'tfb-in__l', 'Answers people can pick'));
 			(f.options || []).forEach(function (o, oi) {
 				var r = el('div', 'tfb-opt');
+				var mkey = f.id + ':' + oi;
+				if (f.type !== 'select') {
+					var mb = el('button', 'tfb-omedia' + (o.src ? ' has-photo' : o.svg ? ' has-icon' : ''));
+					mb.type = 'button';
+					mb.title = 'Picture or icon';
+					mb.setAttribute('aria-label', 'Picture or icon for answer ' + (oi + 1));
+					mb.setAttribute('aria-expanded', mediaOpen[mkey] ? 'true' : 'false');
+					if (o.src) { var ti = el('img'); ti.src = o.src; ti.alt = ''; mb.appendChild(ti); }
+					else if (o.svg) { mb.appendChild(svgIcon(o.svg)); }
+					else { mb.appendChild(el('span', '', '+')); }
+					mb.addEventListener('click', function () { mediaOpen[mkey] = !mediaOpen[mkey]; render(); });
+					r.appendChild(mb);
+				}
 				var a = el('input');
 				a.value = o.label || '';
 				a.placeholder = 'Answer';
@@ -258,6 +320,7 @@
 					btn('×', 'tfb-btn--danger', function () { if (f.options.length < 2) { return; } f.options.splice(oi, 1); render(); }, 'Remove answer')
 				);
 				ol.appendChild(r);
+				if (f.type !== 'select' && mediaOpen[mkey]) { ol.appendChild(mediaPanel(o, mkey)); }
 			});
 			ol.appendChild(btn('+ Add an answer', 'tfb-btn--link', function () { f.options.push({ label: '' }); render(); }));
 			ed.appendChild(ol);
@@ -285,7 +348,8 @@
 			var g = el('div', 'tfb-grid');
 			g.append(
 				input('Open from links whose text contains', S.display.texts, function (v) { S.display.texts = v; }, { ph: 'e.g. consultation, get a quote', hint: 'Separate with commas. Any matching link or button on the site opens the popup.' }),
-				input('…and that point to (optional)', S.display.paths, function (v) { S.display.paths = v; }, { ph: 'e.g. /contact/', hint: 'Only links to these pages. Leave empty for any link with the words above.' })
+				input('…and that point to (optional)', S.display.paths, function (v) { S.display.paths = v; }, { ph: 'e.g. /contact/', hint: 'Only links to these pages. Leave empty for any link with the words above.' }),
+				input('Only on these pages (optional)', S.display.pages, function (v) { S.display.pages = v; }, { ph: 'e.g. /home-renovations/', hint: 'The popup works only on these pages, and there it comes before the site-wide forms. Leave empty for every page.', cls: 'is-wide' })
 			);
 			p.appendChild(g);
 			p.appendChild(el('p', 'tfb-note', 'Any link to #tf-form-' + formId + ' also opens it, and visitors without JavaScript still follow the link to its page.'));

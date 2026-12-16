@@ -118,16 +118,24 @@ final class TF_Mail
     public static function who(array $rows)
     {
         $name = '';
+        $guess = '';
         $email = '';
         foreach ($rows as $r) {
             $v = trim($r['value']);
             if (!$email && ('email' === $r['type'] || is_email($v))) {
                 $email = is_email($v) ? $v : '';
             }
-            if (!$name && '' !== $v && preg_match('/\bname\b|^nom\b/i', $r['label']) && !is_email($v)) {
+            if ($name || '' === $v || is_email($v) || !preg_match('/\bname\b|^nom\b/i', $r['label'])) {
+                continue;
+            }
+            // "Full name" / "Your name" is the person; "Event name" or "Company name" is not.
+            if (preg_match('/^\s*(full\s+|your\s+|first\s+|contact\s+)?name\s*\*?\s*$|^nom\b/i', $r['label'])) {
                 $name = $v;
+            } elseif (!$guess && !preg_match('/\b(event|company|business|organi[sz]ation|venue|project|site|brand|team|store|shop|pet|child|file)\b/i', $r['label'])) {
+                $guess = $v;
             }
         }
+        $name = $name ? $name : $guess;
         return array('name' => $name, 'first' => $name ? strtok($name, ' ') : '', 'email' => $email);
     }
 

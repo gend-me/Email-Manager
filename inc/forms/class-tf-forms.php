@@ -83,6 +83,137 @@ final class TF_Forms
         return '' !== $k ? substr($k, 0, 32) : $fallback;
     }
 
+    /**
+     * Line icons for answer cards: 24x24, drawn with strokes (the card sets colour and width).
+     * Fixed markup only; a form stores the icon's name.
+     */
+    public static function icons()
+    {
+        static $set = null;
+        if (null !== $set) {
+            return $set;
+        }
+        $bar = function ($n) {
+            $h = array(4, 7, 10, 13, 16);
+            $out = '';
+            foreach ($h as $i => $len) {
+                $x = 4 + $i * 4;
+                $out .= '<path d="M' . $x . ' 20v-' . $len . '"' . ($i >= $n ? ' class="o"' : '') . '/>';
+            }
+            return $out;
+        };
+        $person = function ($x, $y, $r) {
+            return '<circle cx="' . $x . '" cy="' . $y . '" r="' . $r . '"/><path d="M' . ($x - 2.2 * $r) . ' ' . ($y + 4.6 * $r) . 'c.5-2.4 2.4-3.8 ' . (2.2 * $r) . '-3.8s' . (1.7 * $r) . ' 1.4 ' . (2.2 * $r) . ' 3.8"/>';
+        };
+        $set = array(
+            'home'      => '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v12h14V9"/><path d="M10 21v-6h4v6"/>',
+            'townhouse' => '<path d="M2 11.5 7 7l5 4.5L17 7l5 4.5"/><path d="M4 10v11h16V10"/><path d="M7 21v-4h2v4M15 21v-4h2v4"/>',
+            'cabin'     => '<path d="M2 12 12 4l10 8"/><path d="M5 10v11h14V10"/><path d="M5 14h14M5 17.5h14"/><path d="M16 6.5V3h2.5v5.5"/>',
+            'building'  => '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1"/><path d="M11 21v-3h2v3"/>',
+            'store'     => '<path d="M4 9 5.5 4h13L20 9"/><path d="M4 9a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0A2.67 2.67 0 0 0 20 9"/><path d="M5 11.5V20h14v-8.5"/><path d="M10 20v-5h4v5"/>',
+            'key'       => '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9"/><path d="m16.5 5.5 2.5 2.5M14 8l2 2"/>',
+            'door'      => '<path d="M3 21h18"/><path d="M6 21V4h12v17"/><path d="M6 4l7 2v15"/><path d="M11 13.5v.5"/>',
+            'hammer'    => '<path d="m12.2 4.6 2.6-2.6 4.6 4.6-2.6 2.6z"/><path d="m17.1 6.9 3.4 3.4"/><path d="M13.8 7.8 4 17.6a1.7 1.7 0 0 0 2.4 2.4l9.8-9.8"/>',
+            'hardhat'   => '<path d="M2.5 17.5h19v2.5h-19z"/><path d="M4.5 17.5V15a7.5 7.5 0 0 1 15 0v2.5"/><path d="M9.5 8V5.5h5V8"/><path d="M12 8v5"/>',
+            'users'     => $person(9, 8, 3) . '<path d="M16 5.3a3 3 0 0 1 0 5.4M18 14.6c1.8.6 2.8 2.1 3 4.4"/>',
+            'tier1'     => $bar(1),
+            'tier2'     => $bar(2),
+            'tier3'     => $bar(3),
+            'tier4'     => $bar(4),
+            'tier5'     => $bar(5),
+            'question'  => '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/><path d="M12 16.8v.2"/>',
+            'bolt'      => '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12z"/>',
+            'calendar'  => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M7.5 14h.01M12 14h.01M16.5 14h.01M7.5 17.5h.01M12 17.5h.01"/>',
+            'clock'     => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
+            'compass'   => '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.2 5-5 2.2 2.2-5z"/>',
+            'sun'       => '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+            'arena'     => '<path d="M3 21V9.5L12 4l9 5.5V21"/><path d="M7 21v-7h10v7"/><path d="M7 17.5h10"/>',
+            'layers'    => '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+            'person'    => $person(12, 8, 3.2),
+            'group'     => $person(12, 7.5, 2.6) . $person(5.5, 11, 2) . $person(18.5, 11, 2),
+            'crowd'     => $person(6, 7, 2) . $person(12, 7, 2) . $person(18, 7, 2) . $person(9, 14.5, 1.7) . $person(15, 14.5, 1.7),
+            'stadium'   => '<ellipse cx="12" cy="8.5" rx="9" ry="4"/><path d="M3 8.5v6.5c0 2.2 4 4 9 4s9-1.8 9-4V8.5"/><path d="M7.5 12.2v4.6M12 12.6v5.6M16.5 12.2v4.6"/>',
+            'document'  => '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/><path d="m9 14.5 2 2 4-4"/>',
+            'shield'    => '<path d="M12 3 4.5 6v6c0 4.4 3.2 7.9 7.5 9 4.3-1.1 7.5-4.6 7.5-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+            'ruler'     => '<path d="m3 16.5 13.5-13.5 4.5 4.5L7.5 21z"/><path d="m7 12.5 2 2M10 9.5l1.5 1.5M13 6.5l2 2"/>',
+            'none'      => '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>',
+            'check'     => '<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.8 2.8L16 9.5"/>',
+            'trophy'    => '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5.5a2.5 2.5 0 0 0 2.6 4M16 6h2.5a2.5 2.5 0 0 1-2.6 4"/><path d="M12 13v3.5M8.5 21h7M10 16.5h4V21h-4z"/>',
+            'briefcase' => '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"/><path d="M3 12.5h18M11 12.5v1.5h2v-1.5"/>',
+            'music'     => '<path d="M9 18V5.5l11-2.5v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+            'sparkle'   => '<path d="M12 3c.6 4.2 2.8 6.4 7 7-4.2.6-6.4 2.8-7 7-.6-4.2-2.8-6.4-7-7 4.2-.6 6.4-2.8 7-7z"/><path d="M19 16.5c.2 1.5 1 2.3 2.5 2.5-1.5.2-2.3 1-2.5 2.5-.2-1.5-1-2.3-2.5-2.5 1.5-.2 2.3-1 2.5-2.5z"/>',
+            'tent'      => '<path d="M2 20h20"/><path d="M3.5 20 12 5l8.5 15"/><path d="m9.5 20 2.5-6 2.5 6"/><path d="M12 5V3"/>',
+            'stage'     => '<path d="M3 15h18v5H3z"/><path d="M5 15V5M19 15V5M5 5h14"/><path d="m5 5 3.5 3.5L12 5l3.5 3.5L19 5"/>',
+            'truss'     => '<path d="M3 5h18M3 9h18"/><path d="m3 5 4 4 4-4 4 4 4-4"/><path d="M7 9v12M17 9v12"/>',
+            'billboard' => '<rect x="3" y="3.5" width="18" height="10.5" rx="1"/><path d="M8 14v7M16 14v7M6 21h4M14 21h4"/><path d="M7 7.5h6M7 10h9"/>',
+            'flag'      => '<path d="M5 21V3.5"/><path d="M5 4h12.5l-2.5 4 2.5 4H5"/>',
+            'fence'     => '<path d="M4 7.5 6 5l2 2.5V21H4zM10 7.5 12 5l2 2.5V21h-4zM16 7.5 18 5l2 2.5V21h-4z"/><path d="M8 11h2M14 11h2M8 17h2M14 17h2"/>',
+            'wrap'      => '<rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 9h16M4 15h16"/><path d="m9 4-5 5M15 4 4 15M20 4 4 20M20 10 10 20M20 16l-4 4"/>',
+            'truck'     => '<path d="M2 6h11v10H2z"/><path d="M13 9h4.5L21 12.5V16h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+            'pin'       => '<path d="M12 21s-7-6.1-7-11.5a7 7 0 0 1 14 0C19 14.9 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+            'phone'     => '<path d="M5 3.5h3.5l2 5-2.5 1.5a11 11 0 0 0 6 6l1.5-2.5 5 2v3.5a2 2 0 0 1-2 2A17 17 0 0 1 3 5.5a2 2 0 0 1 2-2z"/>',
+            'mail'      => '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
+            'chat'      => '<path d="M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.3-4.4A8 8 0 1 1 20.5 11.5z"/><path d="M8.5 11.5h.01M12.5 11.5h.01M16.5 11.5h.01"/>',
+            'kitchen'   => '<rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 10h18M12 10v11"/><path d="M7 6.5h2M15 6.5h2M8 14v2.5M16 14v2.5"/>',
+            'bath'      => '<path d="M3 12h18v2.5a5.5 5.5 0 0 1-5.5 5.5h-7A5.5 5.5 0 0 1 3 14.5z"/><path d="M6 12V5.5A2.5 2.5 0 0 1 10.5 4"/><path d="M7 20l-1 1.5M17 20l1 1.5"/>',
+            'window'    => '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M12 3v18M4 12h16"/>',
+            'deck'      => '<path d="M2 10h20"/><path d="M4 10v11M20 10v11M12 10v11"/><path d="M2 14h20M2 18h20"/><path d="M4 10V6M20 10V6M4 6h16"/>',
+            'saw'       => '<path d="M3 14 14 3l7 7-11 11z"/><path d="m6 17 1.5-1.5M9 20l1.5-1.5M3.5 14.5 5 13M12 5l7 7"/>',
+            'layout'    => '<rect x="3" y="3" width="18" height="18" rx="1.5"/><path d="M3 9h18M9 9v12"/>',
+        );
+        return $set;
+    }
+
+    /** The form as the browser draws it: answer pictures as URLs, icons as markup. */
+    private static function with_media(array $form, $thumb = false)
+    {
+        $icons = self::icons();
+        foreach ($form['steps'] as $si => $s) {
+            foreach ($s['fields'] as $fi => $f) {
+                foreach ($f['options'] as $oi => $o) {
+                    if (!empty($o['img'])) {
+                        $src = wp_get_attachment_image_url((int) $o['img'], $thumb ? 'thumbnail' : 'medium_large');
+                        if ($src) {
+                            $form['steps'][$si]['fields'][$fi]['options'][$oi]['src'] = $src;
+                            if (!$thumb) {
+                                $set = wp_get_attachment_image_srcset((int) $o['img'], 'medium_large');
+                                if ($set) {
+                                    $form['steps'][$si]['fields'][$fi]['options'][$oi]['srcset'] = $set;
+                                }
+                            }
+                        }
+                    } elseif (!empty($o['icon']) && isset($icons[$o['icon']])) {
+                        $form['steps'][$si]['fields'][$fi]['options'][$oi]['svg'] = $icons[$o['icon']];
+                    }
+                }
+            }
+        }
+        return $form;
+    }
+
+    /** "a, /b/, https://site/c" -> array('/a/', '/b/', '/c/'), at most 8. */
+    private static function path_list($list)
+    {
+        $out = array();
+        foreach (array_slice(array_filter(array_map('trim', explode(',', (string) $list))), 0, 8) as $p) {
+            $p = '/' . trim((string) wp_parse_url($p, PHP_URL_PATH), '/');
+            $out[] = '/' === $p ? '/' : $p . '/';
+        }
+        return $out;
+    }
+
+    /** A form limited to some pages ("Only on these pages") is printed only there. */
+    private static function on_page(array $form)
+    {
+        if ('' === $form['display']['pages']) {
+            return true;
+        }
+        $uri = isset($_SERVER['REQUEST_URI']) ? (string) wp_unslash($_SERVER['REQUEST_URI']) : '/';
+        $here = '/' . trim((string) wp_parse_url($uri, PHP_URL_PATH), '/');
+        $here = '/' === $here ? '/' : $here . '/';
+        return in_array($here, array_map('trim', explode(',', $form['display']['pages'])), true);
+    }
+
     /** Every value a form may hold, cleaned and capped. */
     public static function normalise(array $raw)
     {
@@ -111,7 +242,22 @@ final class TF_Forms
                         if ('' === $label) {
                             continue;
                         }
-                        $opts[] = array('label' => $label, 'desc' => self::txt(is_array($o) ? ($o['desc'] ?? '') : '', 160));
+                        $opt = array('label' => $label, 'desc' => self::txt(is_array($o) ? ($o['desc'] ?? '') : '', 160));
+                        if (is_array($o) && 'select' !== $type) {
+                            // A picture (media library id) or an icon (from TF_Forms::icons()) on the answer card.
+                            $img = absint($o['img'] ?? 0);
+                            if ($img && wp_attachment_is_image($img)) {
+                                $opt['img'] = $img;
+                            } elseif (isset(self::icons()[(string) ($o['icon'] ?? '')])) {
+                                $opt['icon'] = (string) $o['icon'];
+                            }
+                        }
+                        // Words in the link that opened the popup that pre-pick this option (e.g. "kitchen, bath").
+                        $match = self::txt(is_array($o) ? ($o['match'] ?? '') : '', 120);
+                        if ('' !== $match) {
+                            $opt['match'] = $match;
+                        }
+                        $opts[] = $opt;
                     }
                     if (!$opts) {
                         continue;
@@ -147,11 +293,8 @@ final class TF_Forms
         foreach (array_slice(array_filter(array_map('trim', explode(',', (string) ($d['texts'] ?? '')))), 0, 8) as $t) {
             $texts[] = self::txt($t, 60);
         }
-        $paths = array();
-        foreach (array_slice(array_filter(array_map('trim', explode(',', (string) ($d['paths'] ?? '')))), 0, 8) as $p) {
-            $p = '/' . trim((string) wp_parse_url($p, PHP_URL_PATH), '/');
-            $paths[] = '/' === $p ? '/' : $p . '/';
-        }
+        $paths = self::path_list($d['paths'] ?? '');
+        $pages = self::path_list($d['pages'] ?? '');
         $emails = array();
         foreach (array_filter(array_map('trim', explode(',', (string) ($note['to'] ?? '')))) as $e) {
             if (is_email($e)) {
@@ -167,6 +310,7 @@ final class TF_Forms
                 'mode'   => in_array($d['mode'] ?? '', array('popup', 'inline', 'both'), true) ? $d['mode'] : 'popup',
                 'texts'  => implode(', ', $texts),
                 'paths'  => implode(', ', $paths),
+                'pages'  => implode(', ', $pages),
                 'button' => self::txt($d['button'] ?? '', 60),
             ),
             'look'    => array(
@@ -288,6 +432,7 @@ final class TF_Forms
         wp_enqueue_style('tf-form', $base . 'tf-form.css', array(), $v('tf-form.css'));
         wp_enqueue_style('tf-builder', $base . 'tf-builder.css', array('tf-form'), $v('tf-builder.css'));
         wp_enqueue_script('tf-form', $base . 'tf-form.js', array(), $v('tf-form.js'), true);
+        wp_enqueue_media(); // answer pictures
         wp_enqueue_script('tf-builder', $base . 'tf-builder.js', array('tf-form'), $v('tf-builder.js'), true);
         wp_localize_script('tf-form', 'tfFormsCfg', self::public_cfg(true));
     }
@@ -299,6 +444,9 @@ final class TF_Forms
             $form = 'auto-draft' === $post->post_status || !get_post_meta($post->ID, '_chat_form_questions', true) ? self::starter() : self::from_legacy($post->ID);
         }
         wp_nonce_field('tf_form_save', 'tf_form_nonce');
+        if (!empty($form['steps'])) {
+            $form = self::with_media($form);
+        }
         echo '<textarea name="tf_form_json" id="tf-form-json" hidden>' . esc_textarea(wp_json_encode($form)) . '</textarea>';
         echo '<div id="tf-builder" data-form-id="' . (int) $post->ID . '" data-shortcode="' . esc_attr('[tf_form id="' . (int) $post->ID . '"]') . '"></div>';
         echo '<noscript><p>' . esc_html__('The form builder needs JavaScript.', 'email-manager') . '</p></noscript>';
@@ -360,6 +508,7 @@ final class TF_Forms
             'track'     => $admin ? '' : wp_create_nonce('tf_form_track'),
             'recaptcha' => $key,
             'preview'   => $admin,
+            'icons'     => $admin ? self::icons() : new stdClass(),
             'i18n'      => array(
                 'next'      => __('Continue', 'email-manager'),
                 'back'      => __('Back', 'email-manager'),
@@ -387,6 +536,7 @@ final class TF_Forms
     /** What the browser needs to draw one form. */
     public static function client_form($form_id, array $form)
     {
+        $form = self::with_media($form);
         return array(
             'id'      => (int) $form_id,
             'title'   => get_the_title($form_id),
@@ -471,7 +621,7 @@ final class TF_Forms
                 continue;
             }
             $form = self::get($id);
-            if (!$form || 'inline' === $form['display']['mode']) {
+            if (!$form || 'inline' === $form['display']['mode'] || !self::on_page($form)) {
                 continue;
             }
             self::$printed[$id] = 1;
