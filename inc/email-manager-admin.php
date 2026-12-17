@@ -1034,8 +1034,8 @@ function em_render_email_manager_page()
                                 <div class="gdc-email-panel__header em-sk-head">
                                     <div class="em-sk-head__text">
                                         <span class="em-sk-eyebrow"><?php esc_html_e('Forms', 'email-manager'); ?></span>
-                                        <h2 class="em-sk-title"><?php esc_html_e('Forms for any page', 'email-manager'); ?></h2>
-                                        <p class="em-sk-lead"><?php esc_html_e('Each form has its own shortcode. Paste it into a page or post, and what people send shows up under Submissions.', 'email-manager'); ?></p>
+                                        <h2 class="em-sk-title"><?php esc_html_e('Step-by-step forms', 'email-manager'); ?></h2>
+                                        <p class="em-sk-lead"><?php esc_html_e('Forms open as an animated popup from your buttons, or sit on a page. Each one shows, step by step, how many people carry on and where they stop. What people send shows up under Submissions.', 'email-manager'); ?></p>
                                     </div>
                                     <div class="em-sk-head__actions">
                                         <a href="<?php echo esc_url(admin_url('post-new.php?post_type=basic_form')); ?>" class="em-sk-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><?php esc_html_e('Create Form', 'email-manager'); ?></a>
@@ -1048,6 +1048,7 @@ function em_render_email_manager_page()
                                                 <th><?php esc_html_e('Title', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Shortcode', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Where Implemented', 'email-manager'); ?></th>
+                                                <th><?php esc_html_e('Last 30 days', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Date', 'email-manager'); ?></th>
                                                 <th><?php esc_html_e('Actions', 'email-manager'); ?></th>
                                             </tr>
@@ -1057,14 +1058,27 @@ function em_render_email_manager_page()
                                             $em_impl_map = em_get_all_form_implementations();
                                             $basic_forms = get_posts(array('post_type' => 'basic_form', 'numberposts' => -1, 'post_status' => 'publish,draft'));
                                             if ($basic_forms):
-                                                foreach ($basic_forms as $post): ?>
+                                                foreach ($basic_forms as $post):
+                                                    $em_conn = class_exists('TF_Connected') ? TF_Connected::slug_of($post->ID) : ''; ?>
                                                     <tr>
                                                         <td><strong class="gdc-list-title"><?php echo esc_html($post->post_title ? $post->post_title : __('(no title)', 'email-manager')); ?></strong>
-                                                            <?php if ($post->post_status !== 'publish'): ?><span class="gdc-list-pill is-draft"><?php esc_html_e('Draft', 'email-manager'); ?></span><?php endif; ?></td>
-                                                        <td><input type="text" readonly
+                                                            <?php if ($post->post_status !== 'publish'): ?><span class="gdc-list-pill is-draft"><?php esc_html_e('Draft', 'email-manager'); ?></span><?php endif; ?>
+                                                            <?php if ($em_conn): ?><span class="gdc-list-pill"><?php esc_html_e('Connected', 'email-manager'); ?></span><?php endif; ?></td>
+                                                        <td><?php if ($em_conn): ?><span class="description"><?php esc_html_e('Built into its page', 'email-manager'); ?></span><?php else: ?><input type="text" readonly
                                                                 value="[basic_form id='<?php echo esc_attr($post->ID); ?>']"
-                                                                class="gdc-list-code" onclick="this.select();" /></td>
+                                                                class="gdc-list-code" onclick="this.select();" /><?php endif; ?></td>
                                                         <td><?php em_render_form_implementations($post->ID, 'basic_form', $em_impl_map); ?></td>
+                                                        <td><?php
+                                                            if (class_exists('TF_Forms') && ($em_conn || TF_Forms::get($post->ID))) {
+                                                                $em_tf = TF_Forms::funnel($post->ID, 30);
+                                                                $em_tf_sent = $em_tf ? (int) end($em_tf['rows'])['n'] : 0;
+                                                                $em_tf_open = $em_tf ? (int) $em_tf['opens'] : 0;
+                                                                /* translators: 1: opened, 2: sent, 3: percent */
+                                                                echo esc_html($em_tf_open ? sprintf(__('%1$d opened · %2$d sent (%3$d%%)', 'email-manager'), $em_tf_open, $em_tf_sent, round($em_tf_sent / $em_tf_open * 100)) : __('No visits yet', 'email-manager'));
+                                                            } else {
+                                                                esc_html_e('One-page form: open it to switch to steps', 'email-manager');
+                                                            }
+                                                        ?></td>
                                                         <td><?php echo esc_html(get_the_date('', $post->ID)); ?></td>
                                                         <td>
                                                             <a href="<?php echo admin_url('post.php?post=' . $post->ID . '&action=edit'); ?>"
@@ -1076,7 +1090,7 @@ function em_render_email_manager_page()
                                                 <?php endforeach;
                                             else: ?>
                                                 <tr>
-                                                    <td colspan="5" class="gdc-list-empty"><?php esc_html_e('No forms yet. Create your first form to get started.', 'email-manager'); ?>
+                                                    <td colspan="6" class="gdc-list-empty"><?php esc_html_e('No forms yet. Create your first form to get started.', 'email-manager'); ?>
                                                     </td>
                                                 </tr>
                                             <?php endif; ?>

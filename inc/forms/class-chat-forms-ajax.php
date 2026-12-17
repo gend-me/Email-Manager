@@ -499,10 +499,18 @@ class Chat_Forms_Ajax
             }
 
             // Build HTML email
-            $message = $this->build_html_email($answers_data, get_the_title($form_id));
+            // 2026-12-16: drawn in the site's own brand, answers under their questions (TF_Mail).
+            $message = class_exists('TF_Mail') ? TF_Mail::alert($form_id, $answers_data, $submission_id) : $this->build_html_email($answers_data, get_the_title($form_id));
 
             // Set headers for HTML email
             $headers = array('Content-Type: text/html; charset=UTF-8');
+            $confirm_headers = $headers;
+            if (class_exists('TF_Mail')) {
+                $em_who = TF_Mail::who(TF_Mail::rows($form_id, $answers_data));
+                if ($em_who['email'] && is_email($em_who['email'])) {
+                    $headers[] = 'Reply-To: ' . $em_who['email']; // replying to the alert reaches the visitor
+                }
+            }
 
             // Add CC
             if ($email_cc) {
@@ -531,8 +539,12 @@ class Chat_Forms_Ajax
             if ($send_confirmation && is_array($answers_data)) {
                 $user_email = $this->extract_user_email($answers_data);
                 if ($user_email) {
-                    $confirmation_message = $this->build_confirmation_email($answers_data, get_the_title($form_id));
-                    wp_mail($user_email, 'Confirmation: ' . $email_subject, $confirmation_message, $headers);
+                    if (class_exists('TF_Mail')) {
+                        wp_mail($user_email, TF_Mail::confirmation_subject($form_id), TF_Mail::confirmation($form_id, $answers_data), $confirm_headers);
+                    } else {
+                        $confirmation_message = $this->build_confirmation_email($answers_data, get_the_title($form_id));
+                        wp_mail($user_email, 'Confirmation: ' . $email_subject, $confirmation_message, $headers);
+                    }
                 }
             }
         }
@@ -584,7 +596,7 @@ class Chat_Forms_Ajax
 
             // If body is empty, use default table
             if (empty(trim($body_template))) {
-                $message = $this->build_html_email($answers_data, $form_title);
+                $message = class_exists('TF_Mail') ? TF_Mail::alert($form_id, $answers_data, $submission_id) : $this->build_html_email($answers_data, $form_title);
             } else {
                 $message = $this->process_placeholders($body_template, $replacements);
                 // If {all_fields} is used, we inject the table.

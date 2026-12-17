@@ -19,6 +19,7 @@ class Chat_Forms_Core
         require_once EMAIL_MANAGER_PATH . 'inc/forms/class-chat-forms-submissions.php';
         require_once EMAIL_MANAGER_PATH . 'inc/forms/class-chat-forms-export.php';
         require_once EMAIL_MANAGER_PATH . 'inc/forms/class-chat-forms-launch.php';
+        require_once EMAIL_MANAGER_PATH . 'inc/forms/class-tf-forms.php'; // step forms, separate from chatflows (2026-12-16)
         new Chat_Forms_Ajax();
         new Chat_Forms_Submissions();
         new Chat_Forms_Launch();
