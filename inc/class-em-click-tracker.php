@@ -20,20 +20,16 @@
  *
  *   GET /email/click?dest=&em_campaign_id=&em_recipient_hash=
  *     - 302-redirects the recipient to $dest (esc_url_raw-validated).
- *     - Side effect: INSERT a wp_cc_clicks row with bucket='email_click',
+ *     - Side effect: INSERT a wp_cc_clicks row with bucket='click_human' and
+ *       utm_term='email_click' (a real click, so reports count it as one),
  *       same utm_* tags as above.
  *     - If $dest is empty or fails URL validation, returns 400.
  *
  * SCHEMA — both inserts use the existing wp_cc_clicks table from Phase 8 Plan
  * 02 (Gend_CC_Clicks_Schema::table_name()). The bucket CHECK constraint
- * already includes click_human / click_bot / click_prefetch; the new buckets
- * email_open + email_click are inserted via a direct $wpdb->insert that
- * bypasses the CHECK if MySQL's enforcement is OFF (8.0+ enforces; older
- * MySQL ignores CHECK silently). When CHECK enforcement rejects the new
- * bucket, we transparently fall back to a NULL bucket and write the bucket
- * value into utm_term (always free-text per CLICK-06 convention) prefixed
- * with 'em_' so the operator's segmentation queries still work via
- * utm_source='email' + utm_term LIKE 'em_%'. See add_bucket_fallback().
+ * allows 'email_open' from schema version 2. On a table that still has the old
+ * check, an open falls back to bucket='click_human'; utm_term='email_open'
+ * marks it in both cases, and the hourly rollup leaves it out.
  *
  * CLOAKED-LINK INTEROP — the existing /recommends/{slug} cloaked-link redirect
  * handler from Phase 8-03 already writes a wp_cc_clicks row with
@@ -168,7 +164,7 @@ class EM_Click_Tracker {
 	}
 
 	/**
-	 * /email/click handler — write a wp_cc_clicks row (bucket='email_click')
+	 * /email/click handler — write a wp_cc_clicks row (utm_term='email_click')
 	 * then 302-redirect to the dest URL.
 	 *
 	 * @param WP_REST_Request $request
@@ -212,7 +208,7 @@ class EM_Click_Tracker {
 	}
 
 	/**
-	 * INSERT a wp_cc_clicks row with $bucket + utm_source='email' +
+	 * INSERT a wp_cc_clicks row marked with $bucket + utm_source='email' +
 	 * utm_medium='email' + ip_hash + ua_hash. CHECK-constraint-fallback
 	 * branch when MySQL rejects the new bucket value.
 	 */
@@ -243,7 +239,8 @@ class EM_Click_Tracker {
 		$ms        = $ts_now_ms % 1000;
 		$ts        = gmdate( 'Y-m-d H:i:s', $secs ) . '.' . str_pad( (string) $ms, 3, '0', STR_PAD_LEFT );
 
-		$row = [
+		$is_open = $bucket === self::BUCKET_OPEN;
+		$row     = [
 			'click_id'       => $click_id,
 			'cc_cid'         => $cc_cid,
 			'ts'             => $ts,
@@ -251,27 +248,25 @@ class EM_Click_Tracker {
 			'utm_source'     => 'email',
 			'utm_medium'     => 'email',
 			'utm_campaign'   => $campaign_id !== '' ? $campaign_id : null,
+			'utm_term'       => $bucket, // 'email_open' or 'email_click'
 			'utm_content'    => null,
 			'sub_id'         => $recipient_hash !== '' ? substr( $recipient_hash, 0, 64 ) : null,
 			'network'        => 'email',
 			'ip_hash'        => $ip_hash,
 			'ua_hash'        => $ua_hash,
-			'bucket'         => $bucket,
+			'bucket'         => $is_open ? self::BUCKET_OPEN : 'click_human',
 			'schema_version' => 1,
 		];
 
-		// First attempt — full bucket value. CHECK constraint on the cc_clicks
-		// table rejects unknown bucket values on MySQL 8.0+; older MySQL
-		// silently accepts. The fallback below catches the rejection.
-		$ok = $wpdb->insert( $tbl, $row );
-		if ( $ok === false ) {
-			// CHECK-constraint-rejection fallback: write the row with
-			// bucket=NULL and move the bucket token into utm_term (free-text
-			// per CLICK-06). Operator segmentation queries still work via
-			// utm_source='email' + utm_term LIKE 'email_%'.
-			$row['bucket']   = 'click_human';   // accepted by the CHECK constraint
-			$row['utm_term'] = $bucket;         // 'email_open' or 'email_click' — segregable
-			$wpdb->insert( $tbl, $row );
+		$quiet = $wpdb->suppress_errors( true );
+		$ok    = $wpdb->insert( $tbl, $row );
+		$wpdb->suppress_errors( $quiet );
+		if ( $ok === false && $is_open ) {
+			// A table that still has the old check: utm_term keeps it apart.
+			$row['bucket'] = 'click_human';
+			$ok            = $wpdb->insert( $tbl, $row );
+		} elseif ( $ok === false ) {
+			error_log( '[email-manager] email click not recorded: ' . $wpdb->last_error );
 		}
 	}
 
