@@ -146,6 +146,13 @@
 			var grid = el('div', 'tff__fields');
 			s.fields.forEach(function (f) { grid.appendChild(field(f, si)); });
 			sec.appendChild(grid);
+			if (si === steps.length - 1 && cfg.privacy) {
+				var pv = el('p', 'tff__privacy', (T.privacyPre || 'How we handle your details:') + ' ');
+				var pa = el('a', '', T.privacy || 'Privacy Policy');
+				pa.href = cfg.privacy; pa.target = '_blank'; pa.rel = 'noopener';
+				pv.appendChild(pa);
+				sec.appendChild(pv);
+			}
 			stage.appendChild(sec);
 			return sec;
 		});

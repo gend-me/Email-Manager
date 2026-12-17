@@ -95,6 +95,9 @@ html:has(.tff-dlg[open]) { overflow: hidden; }
 .tff__step { outline: none; }
 .tff__title, .tff h2.tff__title { margin: 0 0 6px; font-size: clamp(1.35rem, 3.2vw, 1.7rem); line-height: 1.2; font-weight: 750; letter-spacing: -.01em; color: var(--tff-ink); outline: none; }
 .tff__lead { margin: 0 0 18px; color: var(--tff-soft); font-size: .975rem; }
+.tff__privacy { margin: 14px 0 0; color: var(--tff-soft); font-size: .85rem; }
+.tff__privacy a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.tff__privacy a:hover, .tff__privacy a:focus-visible { color: var(--tff-accent, currentColor); }
 .tff__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; margin-top: 16px; }
 .tff__f { grid-column: 1 / -1; min-width: 0; }
 .tff__f.is-half { grid-column: auto; }

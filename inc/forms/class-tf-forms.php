@@ -508,6 +508,8 @@ final class TF_Forms
             'track'     => $admin ? '' : wp_create_nonce('tf_form_track'),
             'recaptcha' => $key,
             'preview'   => $admin,
+            // The site's published Privacy Policy (empty when it has none): linked under the last step's fields.
+            'privacy'   => (string) get_privacy_policy_url(),
             'icons'     => $admin ? self::icons() : new stdClass(),
             'i18n'      => array(
                 'next'      => __('Continue', 'email-manager'),
@@ -528,6 +530,8 @@ final class TF_Forms
                 'failed'    => __('Something went wrong. Please try again.', 'email-manager'),
                 'optional'  => __('optional', 'email-manager'),
                 'select'    => __('Select…', 'email-manager'),
+                'privacyPre' => __('How we handle your details:', 'email-manager'),
+                'privacy'   => __('Privacy Policy', 'email-manager'),
                 'previewNote' => __('Preview: nothing is sent.', 'email-manager'),
             ),
         );
