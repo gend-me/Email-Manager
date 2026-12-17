@@ -720,7 +720,8 @@ function em_timed_email_send($email, $to, $name = '', $track = null)
     }
     // 2026-12-08: open/click tracking can be turned off per email (free build outreach sends none).
     if (is_array($track) && !empty($track['email_id']) && apply_filters('em_timed_email_track', true, $email, $to)) {
-        $html = em_track_decorate($html, sanitize_key($track['email_id']), (int) ($track['subscriber_id'] ?? 0), $to);
+        // 2026-12-12: opens only, links left as written, when a plugin asks (free build outreach).
+        $html = em_track_decorate($html, sanitize_key($track['email_id']), (int) ($track['subscriber_id'] ?? 0), $to, (bool) apply_filters('em_timed_email_track_links', true, $email, $to));
     }
     $headers = array(
         'Content-Type: text/html; charset=UTF-8',
@@ -793,11 +794,11 @@ function em_track_link_sig($token, $url)
 }
 
 /** Add the open image and route the links through the click redirect. */
-function em_track_decorate($html, $email_id, $subscriber_id, $to)
+function em_track_decorate($html, $email_id, $subscriber_id, $to, $links = true)
 {
     $token = em_track_token($email_id, $subscriber_id, em_track_hash($to));
     $base  = home_url('/');
-    $html  = preg_replace_callback('#(<a\b[^>]*?\bhref=)(["\'])(https?://[^"\']+)\2#i', function ($m) use ($token, $base) {
+    if ($links) $html = preg_replace_callback('#(<a\b[^>]*?\bhref=)(["\'])(https?://[^"\']+)\2#i', function ($m) use ($token, $base) {
         $url = html_entity_decode($m[3], ENT_QUOTES, 'UTF-8');
         if (strpos($url, 'em_unsub=') !== false || strpos($url, 'em_trk=') !== false) {
             return $m[0];

@@ -239,6 +239,14 @@ final class TF_Mail
         $b = self::brand();
         $rows = self::rows($form_id, $data);
         $who = self::who($rows);
+        // gend.me audit 2026-12-17: anyone can type any address into a public form, so the visitor's copy repeats
+        // their answers and name only when it goes to the signed-in member's own address. Otherwise it is a plain
+        // thank-you (the form cannot be used to send chosen text to someone else's inbox).
+        $cur = is_user_logged_in() ? wp_get_current_user() : null;
+        $own = $cur && $who['email'] && 0 === strcasecmp((string) $cur->user_email, (string) $who['email']);
+        if (!$own) {
+            $who['first'] = '';
+        }
         $text = '';
         if (class_exists('TF_Forms') && ($form = TF_Forms::get($form_id))) {
             $text = str_replace('{name}', $who['first'], (string) $form['done']['text']);
@@ -252,8 +260,8 @@ final class TF_Mail
         /* translators: %s: first name */
         $heading = $who['first'] ? sprintf(__('Thank you, %s!', 'email-manager'), $who['first']) : __('Thank you!', 'email-manager');
         $inner = '<p style="margin:0 0 18px;">' . esc_html($text) . '</p>'
-            . '<p style="margin:0 0 2px;font-size:13px;font-weight:700;color:' . $b['heading'] . ';">' . esc_html__('What you sent us', 'email-manager') . '</p>'
-            . self::rows_html($rows, $b)
+            . ($own ? '<p style="margin:0 0 2px;font-size:13px;font-weight:700;color:' . $b['heading'] . ';">' . esc_html__('What you sent us', 'email-manager') . '</p>'
+            . self::rows_html($rows, $b) : '')
             . self::button($b['home'], sprintf(__('Visit %s', 'email-manager'), $b['name']), $b);
         /* translators: 1: form, 2: site */
         return self::shell(get_the_title($form_id), $heading, $inner, sprintf(__('You get this email because you filled in the %1$s form on %2$s.', 'email-manager'), get_the_title($form_id), $b['name']), $text);
