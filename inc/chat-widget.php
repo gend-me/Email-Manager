@@ -1117,8 +1117,8 @@ function em_chat_rest_project_send(WP_REST_Request $r) {
 /* ---------------------------------------------------------------------------------------------------------------------
  * Who can message whom + connection / report / block / mute from the chat (owner 2026-11-12).
  * Rule: a one-to-one chat needs the two members to be connected (BuddyPress friends), unless the recipient is a Project
- * Consultant or a site admin, the sender is a site admin, or the other side is an AI agent. Blocks (Youzify block
- * members: yz_blocked_members) stop messages both ways. Reports go to the moderation queue (YZM_Query). Mute is per
+ * Consultant or a site admin, the sender is a site admin, or the other side is an AI agent. Blocks and reports are
+ * social-network/inc/member-safety.php: a block stops messages both ways, a report goes to the Reports tab. Mute is per
  * thread (user meta _em_chat_muted): a muted chat never pops open by itself.
  * ------------------------------------------------------------------------------------------------------------------ */
 
@@ -1141,13 +1141,9 @@ function em_chat_user_is_site_admin($user_id) {
     return (int) $user_id > 0 && (is_super_admin((int) $user_id) || user_can((int) $user_id, 'manage_options'));
 }
 
+/** Blocks live in social-network/inc/member-safety.php. */
 function em_chat_is_blocked($blocker, $blocked) {
-    global $wpdb;
-    $t = $wpdb->prefix . 'yz_blocked_members';
-    static $has = null;
-    if ($has === null) $has = (bool) $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $t));
-    if (! $has) return false;
-    return (bool) $wpdb->get_var($wpdb->prepare("SELECT id FROM {$t} WHERE user_id=%d AND blocked_user=%d AND status=1 LIMIT 1", (int) $blocker, (int) $blocked));
+    return function_exists('gend_safety_is_blocked') && gend_safety_is_blocked((int) $blocker, (int) $blocked);
 }
 
 /** Everything the chat needs to know about the viewer and one other member. */
@@ -1243,51 +1239,22 @@ function em_chat_rest_connect(WP_REST_Request $r) {
 }
 
 function em_chat_rest_block(WP_REST_Request $r) {
-    global $wpdb;
     $me = get_current_user_id();
     $other = (int) $r->get_param('user_id');
-    $block = (string) $r->get_param('block') !== '0';
     if ($other <= 0 || $other === $me || ! get_userdata($other)) return new WP_Error('em_chat_bad_user', 'Unknown member', array('status' => 400));
-    if (! (bool) $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->prefix . 'yz_blocked_members'))) return new WP_Error('em_chat_no_block', 'Blocking is not available.', array('status' => 400));
-    if ($block) {
-        if (em_chat_user_is_site_admin($other)) return new WP_Error('em_chat_cant_block', __('Site admins can’t be blocked.', 'email-manager'), array('status' => 403));
-        if (! em_chat_is_blocked($me, $other)) {
-            $args = array('user_id' => $me, 'blocked_user' => $other, 'description' => sanitize_textarea_field((string) $r->get_param('reason')), 'status' => 1, 'blocking_date' => function_exists('bp_core_current_time') ? bp_core_current_time() : current_time('mysql', true));
-            $wpdb->insert($wpdb->prefix . 'yz_blocked_members', $args);
-            if (function_exists('yzbbm_update_blocked_users_list')) yzbbm_update_blocked_users_list($me, $other, 'block');
-            if (function_exists('yzbbm_notify_admin') && function_exists('yzbbm_option') && 'on' === yzbbm_option('yzbbm_notify_admin_on_block', 'on')) yzbbm_notify_admin('yzbbm-user-blocked', $args);
-        }
-    } else {
-        $wpdb->query($wpdb->prepare("UPDATE {$wpdb->prefix}yz_blocked_members SET status=0, unblocking_date=%s WHERE user_id=%d AND blocked_user=%d AND status=1", current_time('mysql', true), $me, $other));
-        if (function_exists('yzbbm_update_blocked_users_list')) yzbbm_update_blocked_users_list($me, $other, 'unblock');
-    }
-    return rest_ensure_response(em_chat_relationship($me, $other));
+    if (! function_exists('gend_safety_block')) return new WP_Error('em_chat_no_block', 'Blocking is not available.', array('status' => 400));
+    $res = (string) $r->get_param('block') !== '0' ? gend_safety_block($me, $other, (string) $r->get_param('reason')) : gend_safety_unblock($me, $other);
+    return is_wp_error($res) ? $res : rest_ensure_response(em_chat_relationship($me, $other));
 }
 
 function em_chat_rest_report(WP_REST_Request $r) {
     $me = get_current_user_id();
     $other = (int) $r->get_param('user_id');
     if ($other <= 0 || $other === $me || ! get_userdata($other)) return new WP_Error('em_chat_bad_user', 'Unknown member', array('status' => 400));
-    if (! class_exists('YZM_Query')) return new WP_Error('em_chat_no_reports', 'Reporting is not available.', array('status' => 400));
-    if (get_option('yz_block_reports_' . $me)) return new WP_Error('em_chat_reports_off', __('You can’t send reports right now.', 'email-manager'), array('status' => 403));
-    $cats = array('spam', 'harassment', 'inappropriate', 'scam', 'other');
-    $cat = sanitize_key((string) $r->get_param('category'));
-    $data = array(
-        'status' => 'open', 'component' => 'user', 'reporter' => $me, 'author' => $other, 'item_id' => $other,
-        'category' => in_array($cat, $cats, true) ? $cat : 'other',
-        'description' => mb_substr(sanitize_textarea_field((string) $r->get_param('description')), 0, 2000),
-    );
-    $q = new YZM_Query();
-    if (method_exists($q, 'is_user_already_reported_item') && $q->is_user_already_reported_item($me, $other, 'user')) {
-        return rest_ensure_response(array('ok' => true, 'already' => true));
-    }
-    $already = method_exists($q, 'is_item_already_reported') ? $q->is_item_already_reported($other, 'user') : true;
-    $id = $q->add_report(apply_filters('yz_user_report_form_data', $data));
-    if ($id && ! $already && function_exists('yzm_notify_admin') && function_exists('youzify_moderation_option') && 'on' === youzify_moderation_option('yz_notify_admin_on_new_reports', 'on')) {
-        yzm_notify_admin('yz-admin-new-report', $id);
-    }
-    if ($id) do_action('yzm_after_adding_user_report', $id, $data);
-    return rest_ensure_response(array('ok' => (bool) $id));
+    if (! function_exists('gend_safety_report')) return new WP_Error('em_chat_no_reports', 'Reporting is not available.', array('status' => 400));
+    $res = gend_safety_report($me, 'user', $other, (string) $r->get_param('category'), (string) $r->get_param('description'));
+    if (is_wp_error($res)) return $res;
+    return rest_ensure_response($res['already'] ? array('ok' => true, 'already' => true) : array('ok' => true));
 }
 
 function em_chat_muted_threads($uid) {
