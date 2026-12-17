@@ -2957,7 +2957,7 @@ function em_cf_rest_group_gate(WP_REST_Request $request)
     $gid   = (int) $request->get_param('group_id');
     $group = $gid ? groups_get_group($gid) : null;
     if (!$group || empty($group->id)) return new WP_Error('bad_group', 'Group not found.', array('status' => 404));
-    if (!user_can($uid, 'manage_options') && !(function_exists('groups_is_user_member') && groups_is_user_member($uid, $gid))) {
+    if (!is_super_admin($uid) && !(is_main_site() && user_can($uid, 'manage_options')) && !(function_exists('groups_is_user_member') && groups_is_user_member($uid, $gid))) { // gend.me audit 2026-12-17
         return new WP_Error('forbidden', 'Your gend.me account is not a member of this site\'s group.', array('status' => 403));
     }
     return $gid;

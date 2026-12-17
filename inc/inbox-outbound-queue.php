@@ -345,6 +345,14 @@ add_action('cron_schedules', function ($schedules) {
     return $schedules;
 });
 add_action('init', function () {
+    // Member inbox outbound mail is a hub feature: sub-site inbox tables use an old
+    // schema without these columns, so the queue only runs on the main site.
+    if (is_multisite() && ! is_main_site()) {
+        if (wp_next_scheduled('em_inbox_outq_cron')) {
+            wp_clear_scheduled_hook('em_inbox_outq_cron');
+        }
+        return;
+    }
     if (! wp_next_scheduled('em_inbox_outq_cron')) {
         wp_schedule_event(time() + 60, 'em_inbox_minute', 'em_inbox_outq_cron');
     }
@@ -353,6 +361,9 @@ add_action('em_inbox_outq_cron', 'em_inbox_outq_drain');
 
 function em_inbox_outq_drain($limit = 10) {
     global $wpdb;
+    if (is_multisite() && ! is_main_site()) {
+        return 0;
+    }
     $raw = $wpdb->prefix . 'gdc_inbox_raw';
     // Slice 2rr: track when drain last ran + how many rows it touched
     // so the ops health card can surface drain freshness. Always write

@@ -75,7 +75,7 @@ function em_group_can_manage_careers($uid, $gid)
 {
     $uid = (int) $uid; $gid = (int) $gid;
     if (!$uid || !$gid) return false;
-    $ok = user_can($uid, 'manage_options')
+    $ok = is_super_admin($uid) || (is_main_site() && user_can($uid, 'manage_options')) // gend.me audit 2026-12-17
         || (function_exists('psoo_ga_is_admin') && psoo_ga_is_admin($uid, $gid))
         || (function_exists('groups_is_user_admin') && groups_is_user_admin($uid, $gid));
     return (bool) apply_filters('em_ats_can_manage_group', $ok, $uid, $gid);
