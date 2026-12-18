@@ -34,11 +34,14 @@ function em_video_player_enqueue() {
         array(),
         EMAIL_MANAGER_VERSION
     );
+    // 2026-12-18: plain DOM, no wp-element (it pulled React onto every visitor's page).
+    // The version follows the file so browsers drop the old React build.
+    $js = 'assets/video-player.js';
     wp_enqueue_script(
         'em-video-player',
-        EMAIL_MANAGER_URL . 'assets/video-player.js',
-        array('wp-element'),
-        EMAIL_MANAGER_VERSION,
+        EMAIL_MANAGER_URL . $js,
+        array(),
+        function_exists('em_asset_ver') ? em_asset_ver($js) : EMAIL_MANAGER_VERSION,
         true
     );
 }
