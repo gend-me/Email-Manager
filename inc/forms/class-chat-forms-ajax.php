@@ -93,6 +93,12 @@ class Chat_Forms_Ajax
         if (!$form_id) {
             wp_send_json_error('Invalid form ID');
         }
+        // Only published forms are public; drafts, private and trashed forms only for people who can edit them.
+        $form_post = get_post($form_id);
+        if (!$form_post || !in_array($form_post->post_type, array('chat_form', 'basic_form'), true)
+            || ($form_post->post_status !== 'publish' && !current_user_can('edit_post', $form_id))) {
+            wp_send_json_error('Invalid form ID');
+        }
 
         $questions = get_post_meta($form_id, '_chat_form_questions', true);
         $thank_you_message = get_post_meta($form_id, '_chat_form_thank_you_message', true);
