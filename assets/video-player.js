@@ -14,26 +14,14 @@
  * YouTube/Vimeo embeds use their iframe APIs (with autoplay query
  * params) — the host iframe is themed by us; native controls inside.
  *
+ * 2026-12-18: plain DOM instead of wp.element (React). This file was the only reason React,
+ * react-dom and wp-element (~50 KB) loaded on visitors' pages; same markup and class names.
+ *
  * Programmatic open:
  *   window.emVideoOpen('https://youtu.be/dQw4w9WgXcQ');
  *   window.emVideoOpen({ src: '/foo.mp4', title: 'Demo', poster: '/thumb.jpg' });
  */
 (function () {
-    if (!window.wp || !wp.element) return;
-    var useState  = wp.element.useState;
-    var useEffect = wp.element.useEffect;
-    var useRef    = wp.element.useRef || function (init) { return { current: init }; };
-
-    // ── htm vendored copy (shared with chat widget) ──────────────────
-    var html = window.htm
-        ? htm.bind(wp.element.createElement)
-        : null;
-    if (! html) {
-        var n=function(t,s,r,e){var u;s[0]=0;for(var h=1;h<s.length;h++){var p=s[h++],a=s[h]?(s[0]|=p?1:2,r[s[h++]]):s[++h];3===p?e[0]=a:4===p?e[1]=Object.assign(e[1]||{},a):5===p?(e[1]=e[1]||{})[s[++h]]=a:6===p?e[1][s[++h]]+=a+"":p?(u=t.apply(a,n(t,a,r,["",null])),e.push(u),a[0]?s[0]|=2:(s[h-2]=0,s[h]=u)):e.push(a)}return e},t=new Map;function e(s){var r=t.get(this);return r||(r=new Map,t.set(this,r)),(r=n(this,r.get(s)||(r.set(s,r=function(n){for(var t,s,r=1,e="",u="",h=[0],p=function(n){1===r&&(n||(e=e.replace(/^\s*\n\s*|\s*\n\s*$/g,"")))?h.push(0,n,e):3===r&&(n||e)?(h.push(3,n,e),r=2):2===r&&"..."===e&&n?h.push(4,n,0):2===r&&e&&!n?h.push(5,0,!0,e):r>=5&&((e||!n&&5===r)&&(h.push(r,0,e,s),r=6),n&&(h.push(r,n,0,s),r=6)),e=""},a=0;a<n.length;a++){a&&(1===r&&p(),p(a));for(var l=0;l<n[a].length;l++)t=n[a][l],1===r?"<"===t?(p(),h=[h],r=3):e+=t:4===r?"--"===e&&">"===t?(r=1,e=""):e=t+e[0]:u?t===u?u="":e+=t:'"'===t||"'"===t?u=t:">"===t?(p(),r=1):r&&("="===t?(r=5,s=e,e=""):"/"===t&&(r<5||">"===n[a][l+1])?(p(),3===r&&(h=h[0]),r=h,(h=h[0]).push(2,0,r),r=0):" "===t||"\t"===t||"\n"===t||"\r"===t?(p(),r=2):e+=t),3===r&&"!--"===e&&(r=4,h=h[0])}return p(),h}(s)),r),arguments,[])).length>1?r:r[0]}
-        window.htm=e;
-        html = e.bind(wp.element.createElement);
-    }
-
     /* ── URL detection ──────────────────────────────────────────────── */
     function detectVideo(rawHref) {
         if (! rawHref) return null;
@@ -93,101 +81,87 @@
         return null;
     }
 
-    /* ── React widget ──────────────────────────────────────────────── */
-    function VideoWidget() {
-        var videoState   = useState(null);     // current { kind, src, title, ... }
-        var fullState    = useState(false);    // mini vs full
-        var visibleState = useState(false);    // open / closed
-        var video    = videoState[0],    setVideo    = videoState[1];
-        var full     = fullState[0],     setFull     = fullState[1];
-        var visible  = visibleState[0],  setVisible  = visibleState[1];
-
-        // Listen for site-wide open events.
-        useEffect(function () {
-            function onOpen(e) {
-                var detail = e.detail || {};
-                var info;
-                if (typeof detail === 'string') info = detectVideo(detail);
-                else if (detail.src && ! detail.kind) info = detectVideo(detail.src) || { kind: 'direct', src: detail.src, title: detail.title || '' };
-                else info = detail;
-                if (! info) return;
-                if (detail && detail.title) info.title = detail.title;
-                if (detail && detail.poster) info.poster = detail.poster;
-                setVideo(info);
-                setFull(!!detail.full);
-                setVisible(true);
-            }
-            window.addEventListener('em-video:open', onOpen);
-            return function () { window.removeEventListener('em-video:open', onOpen); };
-        }, []);
-
-        // Esc closes full-screen mode (back to mini) on full, or
-        // closes outright when in mini.
-        useEffect(function () {
-            function onKey(e) {
-                if (e.key !== 'Escape') return;
-                if (! visible) return;
-                if (full) setFull(false);
-                else      setVisible(false);
-            }
-            document.addEventListener('keydown', onKey);
-            return function () { document.removeEventListener('keydown', onKey); };
-        }, [visible, full]);
-
-        if (! visible || ! video) return null;
-        return html`
-          <div class=${'em-video-widget ' + (full ? 'is-full' : 'is-mini')}>
-            ${full && html`<div class="em-video-backdrop" onClick=${function () { setFull(false); }}></div>`}
-            <div class="em-video-frame">
-              <div class="em-video-stage">
-                ${video.kind === 'direct'
-                  ? html`<video
-                          src=${video.src}
-                          poster=${video.poster || ''}
-                          controls
-                          autoplay
-                          playsinline
-                          preload="metadata"></video>`
-                  : html`<iframe
-                          src=${video.src}
-                          title=${video.title || 'Video'}
-                          frameborder="0"
-                          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                          allowfullscreen></iframe>`}
-              </div>
-              <div class="em-video-bar">
-                <span class="em-video-title">${video.title || 'Video'}</span>
-                <span class="em-video-actions">
-                  <button type="button" class="em-video-btn" aria-label=${full ? 'Collapse' : 'Expand'}
-                    onClick=${function () { setFull(!full); }}>
-                    <span aria-hidden="true">${full ? '⤓' : '⤢'}</span>
-                  </button>
-                  <button type="button" class="em-video-btn em-video-btn--close" aria-label="Close video"
-                    onClick=${function () { setVisible(false); }}>
-                    <span aria-hidden="true">×</span>
-                  </button>
-                </span>
-              </div>
-            </div>
-          </div>
-        `;
+    /* ── Player (plain DOM) ──────────────────────────────────────────── */
+    var box = null, full = false;
+    function mk(tag, cls) { var e = document.createElement(tag); if (cls) e.className = cls; return e; }
+    function btn(cls, label, sym, onClick) {
+        var b = mk('button', cls); b.type = 'button'; b.setAttribute('aria-label', label);
+        var s = mk('span'); s.setAttribute('aria-hidden', 'true'); s.textContent = sym; b.appendChild(s);
+        b.addEventListener('click', onClick);
+        return b;
     }
-
-    function mount() {
+    function close() {
+        if (box && box.parentNode) box.parentNode.removeChild(box);
+        box = null; full = false;
+    }
+    // Mini <-> full keeps the same <video>/<iframe>, so playback carries on.
+    function setFull(f) {
+        full = !!f;
+        if (! box) return;
+        box.className = 'em-video-widget ' + (full ? 'is-full' : 'is-mini');
+        var bd = box.querySelector('.em-video-backdrop');
+        if (full && ! bd) {
+            bd = mk('div', 'em-video-backdrop');
+            bd.addEventListener('click', function () { setFull(false); });
+            box.insertBefore(bd, box.firstChild);
+        } else if (! full && bd) {
+            bd.parentNode.removeChild(bd);
+        }
+        var x = box.querySelector('.em-video-btn--size');
+        if (x) { x.setAttribute('aria-label', full ? 'Collapse' : 'Expand'); x.firstChild.textContent = full ? '\u2913' : '\u2922'; }
+    }
+    function show(video, wantFull) {
         var root = document.getElementById('em-video-player-root');
         if (! root) return;
-        var tree = html`<${VideoWidget} />`;
-        if (wp.element.createRoot) {
-            try { wp.element.createRoot(root).render(tree); return; }
-            catch (e) {}
+        close();
+        box = mk('div');
+        var frame = mk('div', 'em-video-frame'), stage = mk('div', 'em-video-stage'), media;
+        if (video.kind === 'direct') {
+            media = mk('video');
+            media.setAttribute('poster', video.poster || '');
+            media.controls = true; media.autoplay = true; media.playsInline = true;
+            media.setAttribute('playsinline', ''); media.preload = 'metadata';
+            media.src = video.src;
+        } else {
+            media = mk('iframe');
+            media.title = video.title || 'Video';
+            media.setAttribute('frameborder', '0');
+            media.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+            media.setAttribute('allowfullscreen', '');
+            media.src = video.src;
         }
-        if (typeof wp.element.render === 'function') wp.element.render(tree, root);
+        stage.appendChild(media);
+        var bar = mk('div', 'em-video-bar'), title = mk('span', 'em-video-title'), acts = mk('span', 'em-video-actions');
+        title.textContent = video.title || 'Video';
+        acts.appendChild(btn('em-video-btn em-video-btn--size', 'Expand', '\u2922', function () { setFull(! full); }));
+        acts.appendChild(btn('em-video-btn em-video-btn--close', 'Close video', '\u00d7', close));
+        bar.appendChild(title); bar.appendChild(acts);
+        frame.appendChild(stage); frame.appendChild(bar);
+        box.appendChild(frame);
+        root.appendChild(box);
+        setFull(wantFull);
     }
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', mount);
-    } else {
-        mount();
-    }
+
+    // Listen for site-wide open events.
+    window.addEventListener('em-video:open', function (e) {
+        var detail = e.detail || {};
+        var info;
+        if (typeof detail === 'string') info = detectVideo(detail);
+        else if (detail.src && ! detail.kind) info = detectVideo(detail.src) || { kind: 'direct', src: detail.src, title: detail.title || '' };
+        else info = detail;
+        if (! info) return;
+        if (detail && detail.title) info.title = detail.title;
+        if (detail && detail.poster) info.poster = detail.poster;
+        show(info, !! detail.full);
+    });
+
+    // Esc closes full-screen mode (back to mini) on full, or
+    // closes outright when in mini.
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || ! box) return;
+        if (full) setFull(false);
+        else      close();
+    });
 
     /* ── Click interceptor ──────────────────────────────────────────── */
     document.addEventListener('click', function (e) {
