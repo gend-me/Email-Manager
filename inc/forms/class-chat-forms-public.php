@@ -25,7 +25,7 @@ if (!function_exists('gend_recaptcha_required')) {
         if (!is_user_logged_in()) return (bool) apply_filters('gend_recaptcha_required', true, 0);
         $uid = get_current_user_id();
         $pending = false;
-        if (function_exists('wu_get_customer_by_user_id') && ($c = wu_get_customer_by_user_id($uid)) && method_exists($c, 'get_email_verification')) {
+        if (function_exists('wu_get_customer_by_user_id') && !empty($GLOBALS['wpdb']->wu_customers) && ($c = wu_get_customer_by_user_id($uid)) && method_exists($c, 'get_email_verification')) {
             $pending = $c->get_email_verification() === 'pending';
         }
         return (bool) apply_filters('gend_recaptcha_required', $pending, $uid);
