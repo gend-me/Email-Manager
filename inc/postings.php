@@ -4518,7 +4518,7 @@ class EM_Postings
                         </select>
                     </label>
                     <label class="em-pf-field" style="margin-top:12px;">
-                        <span class="em-pf-label"><?php esc_html_e('1 Assigned Task Credit Is Worth (DGEN)', 'email-manager'); ?></span>
+                        <span class="em-pf-label"><?php esc_html_e('1 Assigned Service Credit Is Worth (DGEN)', 'email-manager'); ?></span>
                         <input type="number" id="em-sc-credit" min="1" step="1" value="15" />
                     </label>
                     <div class="em-pf-row2 em-sc-paygrid" style="margin-top:12px;">
