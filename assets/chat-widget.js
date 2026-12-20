@@ -3819,7 +3819,7 @@
                           onClick=${function () { setTarget({ type: v[0], ids: v[0] === tgt.type ? tgt.ids : [], items: v[0] === tgt.type ? tgt.items : [] }); }}>${v[1]}</button>`;
                       })}
                     </div>
-                    <p class="em-soc-hint">Task credits, retainers and task products never take influencer codes.</p>
+                    <p class="em-soc-hint">Service Credits, retainers and task products never take influencer codes.</p>
                     ${tgt.type === 'products' && html`
                       ${tgt.items && tgt.items.length > 0 && html`<div class="em-soc-choices em-soc-picked">${tgt.items.map(function (it) {
                         return html`<span key=${it.id} class="em-soc-chip is-good">${it.name}<button type="button" class="em-soc-chip-x" aria-label=${'Remove ' + it.name}
@@ -3861,7 +3861,7 @@
                   </section>
                   <section class="em-soc-sec">
                     <h4>Codes and commission</h4>
-                    <p class="em-soc-hint">Every influencer gets their own code. Codes work on store products only (not task credits or retainers), can't be combined with other codes, and can't be used by the influencer themselves. A tracked link always wins over a code.</p>
+                    <p class="em-soc-hint">Every influencer gets their own code. Codes work on store products only (not Service Credits or retainers), can't be combined with other codes, and can't be used by the influencer themselves. A tracked link always wins over a code.</p>
                     <div class="em-soc-aud-grid">
                       <label><span class="em-soc-lbl">Discount</span>
                         <select class="em-soc-in" value=${c.discount_type} onChange=${function (e) { set('discount_type', e.target.value); }}>

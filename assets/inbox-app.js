@@ -2560,7 +2560,7 @@
               ${html`<dl class="em-inbox-card-stats">
                     ${w.mycred != null && html`<${WaPair} k="Points" v=${Number(w.mycred).toFixed(2)} />`}
                     ${w.dgen != null && html`<${WaPair} k="DGEN" v=${Number(w.dgen).toFixed(2)} />`}
-                    ${w.task_credit != null && html`<${WaPair} k="Task Credit" v=${Number(w.task_credit).toFixed(2)} />`}
+                    ${w.task_credit != null && html`<${WaPair} k="Service Credit" v=${Number(w.task_credit).toFixed(2)} />`}
                     ${(w.mycred == null && w.dgen == null && w.task_credit == null) && html`<dt>Wallet</dt><dd>—</dd>`}
                   </dl>`}
             </section>`}
