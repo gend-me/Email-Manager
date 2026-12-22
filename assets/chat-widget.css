@@ -4552,3 +4552,11 @@ html:has(aipa-widget[data-ucb]:not([data-ucb="min"]):not([data-ucb="off"])) .em-
     .em-chat-widget--tl .em-chat-boxes > .em-chat-box,
     .em-chat-widget--tl .em-chat-boxes > .em-chat-box > * { animation: none !important; }
 }
+
+/* Phones (2026-12-21, owner): a member chat opened from a Message button shows as a sheet above the corner launchers.
+   Below 720px the boxes were hidden, so Message did nothing on a phone. One box at a time (chat-widget.js caps it);
+   76px leaves the folded gend.me chat launcher its corner, and the rule above still lifts it over an unfolded bar. */
+.em-chat-widget--tl.is-mobile .em-chat-boxes { display: flex; left: 10px; right: 10px; --emc-boxes-bottom: 76px; }
+.em-chat-widget--tl.is-mobile.is-open .em-chat-boxes { display: none; }
+.em-chat-widget--tl.is-mobile .em-chat-boxes > .em-chat-box:not(.em-chat-box--embedded):not(.is-collapsed) { width: 100%; height: min(440px, calc(100dvh - var(--emc-boxes-bottom) - 96px)); }
+.em-chat-widget--tl.is-mobile .em-chat-boxes > .em-chat-box.is-collapsed:not(.em-chat-box--embedded) { width: 100%; }
