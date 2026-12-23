@@ -4560,3 +4560,24 @@ html:has(aipa-widget[data-ucb]:not([data-ucb="min"]):not([data-ucb="off"])) .em-
 .em-chat-widget--tl.is-mobile.is-open .em-chat-boxes { display: none; }
 .em-chat-widget--tl.is-mobile .em-chat-boxes > .em-chat-box:not(.em-chat-box--embedded):not(.is-collapsed) { width: 100%; height: min(440px, calc(100dvh - var(--emc-boxes-bottom) - 96px)); }
 .em-chat-widget--tl.is-mobile .em-chat-boxes > .em-chat-box.is-collapsed:not(.em-chat-box--embedded) { width: 100%; }
+
+/* Influencers › Find creators (2026-12-22) */
+.em-soc-find-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px;align-items:start}
+@media (max-width:760px){.em-soc-find-tools{grid-template-columns:1fr}}
+.em-soc-find-bm{display:inline-flex;cursor:grab}
+.em-soc-find-add .em-soc-aud-row{flex-wrap:wrap}
+.em-soc-find-add .em-soc-in{flex:1 1 140px;min-width:0}
+.em-soc-find-row{align-items:flex-start}
+.em-soc-find-row .em-soc-inf-id{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:4px}
+.em-soc-find-name{font-weight:400;opacity:.75}
+.em-soc-find-bio{font-size:12.5px;line-height:1.45;opacity:.8;white-space:pre-line;overflow-wrap:anywhere}
+.em-soc-find-link{font-size:12.5px;overflow-wrap:anywhere}
+.em-soc-find-email{max-width:340px}
+.em-soc-find-acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:320px}
+.em-soc-find-row.is-rejected{opacity:.6}
+.em-soc-find a{color:inherit}
+.em-soc-find a.em-soc-btn{text-decoration:none}
+.em-soc-find-row .em-soc-inf-id b a{text-decoration:none}
+.em-soc-find-row .em-soc-inf-id b a:hover,.em-soc-find-row .em-soc-inf-id b a:focus-visible{text-decoration:underline;text-decoration-color:#d6bf8e}
+.em-soc-find-link{text-decoration:underline;text-decoration-color:rgba(214,191,142,.6);text-underline-offset:2px}
+.em-soc-find-add .em-soc-aud-row{align-items:center}
