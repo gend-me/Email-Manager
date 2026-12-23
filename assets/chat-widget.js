@@ -4607,6 +4607,7 @@
         var daysState = useState(30); var days = daysState[0], setDays = daysState[1];
         var dState = useState({ loading: true, data: null, err: '' }); var d = dState[0], setD = dState[1];
         var openState = useState(false); var open = openState[0], setOpen = openState[1];
+        var anState = useState(false); var an = anState[0], setAn = anState[1];
         useEffect(function () {
             setD(function (c) { return { loading: true, data: c.data, err: '' }; });
             socGet('results?tab=' + encodeURIComponent(props.tab) + '&days=' + days).then(function (r) { setD({ loading: false, data: r, err: '' }); })
@@ -4642,9 +4643,92 @@
                     return html`<div key=${x.key} class="em-soc-results-row" role="row"><span>${x.label}</span><span>${(x.sessions || 0).toLocaleString()}</span><span>${(x.key_events || 0).toLocaleString()}</span><span>${money(x.revenue)}</span></div>`;
                   })}
                 </div>`}`}
-              ${r.analytics_url && ga && ga.connected && html`<a key="ga" class="em-soc-results-link" href=${r.analytics_url}>Open Marketing → Analytics ↗</a>`}`}
+              ${props.tab === 'posts' && html`<button key="an" type="button" class="em-soc-results-link em-san-open" aria-expanded=${an ? 'true' : 'false'} onClick=${function () { setAn(!an); }}>${an ? 'Hide social media analytics' : 'Open social media analytics'} ${an ? '↑' : '↓'}</button>`}`}
             ${d.loading && !r && html`<div class="em-msgr-empty-sm">Loading results…</div>`}
+            ${an && html`<${SocAnalytics} days=${days} />`}
           </section>`;
+    }
+
+    // Social media analytics (2026-12-22): blog-manager BM_Social_Analytics through social-inbox/analytics —
+    // reach, engagement and clicks from the networks, visits from GA4, sign-ups and store orders from tagged links.
+    function SocAnalytics(props) {
+        var sState = useState({ loading: true, data: null, err: '' }); var s = sState[0], setS = sState[1];
+        useEffect(function () {
+            setS(function (c) { return { loading: true, data: c.data, err: '' }; });
+            socGet('analytics?days=' + props.days).then(function (r) { setS({ loading: false, data: r, err: '' }); })
+                .catch(function (e) { setS({ loading: false, data: null, err: cleanError(e) }); });
+        }, [props.days]);
+        var a = s.data;
+        if (s.err) return html`<div class="em-san"><p class="em-soc-note is-err">${s.err}</p></div>`;
+        if (!a) return html`<div class="em-san"><div class="em-msgr-empty-sm">Loading social media analytics…</div></div>`;
+        var cur = a.currency || '$';
+        function num(n) { return (Number(n) || 0).toLocaleString(); }
+        function money(n) { n = Number(n) || 0; var w = Math.round(n * 100) % 100 === 0; return cur + n.toLocaleString(undefined, { minimumFractionDigits: w ? 0 : 2, maximumFractionDigits: 2 }); }
+        function delta(now, before) {
+            now = Number(now) || 0; before = Number(before) || 0;
+            if (!before) return now ? html`<small class="em-san-d is-up">new</small>` : null;
+            var p = Math.round((now - before) / before * 100);
+            return html`<small class=${'em-san-d ' + (p > 0 ? 'is-up' : (p < 0 ? 'is-down' : ''))}>${p > 0 ? '▲ ' : (p < 0 ? '▼ ' : '')}${Math.abs(p)}% vs previous period</small>`;
+        }
+        var DN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        var PN = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', twitter: 'X', x: 'X', pinterest: 'Pinterest', bluesky: 'Bluesky', mastodon: 'Mastodon', threads: 'Threads' };
+        function plat(k) { k = String(k || ''); return PN[k] || (k.charAt(0).toUpperCase() + k.slice(1)); }
+        function hr(h) { return (h % 12 || 12) + (h < 12 ? ' AM' : ' PM'); }
+        function day(iso) { var d = new Date(String(iso).replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); }
+        var t = a.totals || {}, pv = a.prev || {}, series = a.series || [];
+        var maxV = Math.max.apply(null, series.map(function (x) { return x.visits; }).concat([1]));
+        var ga = a.ga || {};
+        if (!a.has_accounts) return html`<div class="em-san"><p class="em-soc-hint">Connect a social account to see its analytics here.</p></div>`;
+        var grid = { gridTemplateColumns: 'minmax(0, 2fr) repeat(6, minmax(64px, 1fr))' };
+        return html`
+          <div class="em-san" aria-label="Social media analytics">
+            <div class="em-san-head"><b>Social media analytics</b><span>Last ${a.days} days, every connected account</span></div>
+            <div class="em-soc-stats em-soc-results-tiles em-san-tiles">
+              <div class="em-soc-stat"><b>${num(t.posts)}</b><span>Posts published</span>${delta(t.posts, pv.posts)}</div>
+              <div class="em-soc-stat"><b>${num(t.reach)}</b><span>Reach</span>${delta(t.reach, pv.reach)}</div>
+              <div class="em-soc-stat"><b>${num(t.engagement)}</b><span>Engagement</span>${delta(t.engagement, pv.engagement)}</div>
+              <div class="em-soc-stat"><b>${num(t.clicks)}</b><span>Link clicks</span>${delta(t.clicks, pv.clicks)}</div>
+              <div class="em-soc-stat"><b>${ga.ok ? num(t.visits) : '—'}</b><span>Social visits</span>${ga.ok ? delta(t.visits, pv.visits) : null}</div>
+              <div class="em-soc-stat"><b>${num(t.signups)}</b><span>Sign-ups</span></div>
+              <div class="em-soc-stat"><b>${num(t.orders)}</b><span>Orders</span></div>
+              <div class="em-soc-stat"><b>${money(t.revenue)}</b><span>Revenue</span></div>
+            </div>
+            ${!ga.ok && ga.error && html`<p class="em-soc-hint">Visits need Google Analytics: ${ga.error}. Reach, engagement and orders still show.</p>`}
+            ${ga.ok && series.length > 0 && html`
+              <figure class="em-san-trend">
+                <figcaption>Visits from social, per day</figcaption>
+                <div class="em-san-bars" role="img" aria-label=${'Visits from social per day, ' + num(t.visits) + ' in total'}>
+                  ${series.map(function (x) {
+                    var tip = day(x.date) + ': ' + num(x.visits) + ' visit' + (x.visits === 1 ? '' : 's') + (x.posts ? ', ' + x.posts + ' post' + (x.posts === 1 ? '' : 's') + ' published' : '');
+                    return html`<span key=${x.date} class="em-san-bar" title=${tip}><i style=${{ height: Math.max(x.visits ? 4 : 0, Math.round(x.visits / maxV * 100)) + '%' }}></i>${x.posts ? html`<em aria-hidden="true"></em>` : null}</span>`;
+                  })}
+                </div>
+                <div class="em-san-axis"><span>${day(series[0].date)}</span><span>Dot = a post went out</span><span>${day(series[series.length - 1].date)}</span></div>
+              </figure>`}
+            ${(a.channels || []).length > 0 && html`
+              <div class="em-san-sec"><h4>By account</h4>
+                <div class="em-soc-results-table" role="table">
+                  <div class="em-soc-results-row is-head" role="row" style=${grid}><span>Account</span><span>Posts</span><span>Reach</span><span>Engagement</span><span>Clicks</span><span>Visits</span><span>Revenue</span></div>
+                  ${a.channels.map(function (c) {
+                    return html`<div key=${c.id} class="em-soc-results-row" role="row" style=${grid}><span>${c.name} <small class="em-san-plat">${plat(c.platform)}</small></span><span>${num(c.posts)}</span><span>${num(c.reach)}</span><span>${num(c.engagement)}</span><span>${num(c.clicks)}</span><span>${ga.ok ? num(c.visits) : '—'}</span><span>${money(c.revenue)}</span></div>`;
+                  })}
+                </div></div>`}
+            ${(a.posts || []).length > 0 && html`
+              <div class="em-san-sec"><h4>Top posts</h4>
+                <ol class="em-san-posts">
+                  ${a.posts.slice(0, 8).map(function (p) {
+                    return html`<li key=${p.id}><div class="em-san-post-top"><b>${p.account}</b><span>${plat(p.platform)} · ${day(p.sent_at)}</span>${p.url && html`<a class="em-soc-results-link" href=${p.url} target="_blank" rel="noopener">View post ↗</a>`}</div>
+                      <p>${p.message}</p>
+                      <div class="em-san-post-m"><span>${num(p.reach)} reach</span><span>${num(p.engagement)} engagement</span><span>${num(p.clicks)} clicks</span>${ga.ok && html`<span>${num(p.visits)} visits</span>`}${p.orders > 0 && html`<span>${p.orders} order${p.orders === 1 ? '' : 's'} · ${money(p.revenue)}</span>`}</div></li>`;
+                  })}
+                </ol></div>`}
+            ${((a.best_cells || []).length > 0 || (a.post_times || []).length > 0) && html`
+              <div class="em-san-sec em-san-times"><h4>Best times to post</h4>
+                ${(a.best_cells || []).length > 0 && html`<p><span>When social visitors arrive</span>${a.best_cells.slice(0, 3).map(function (c) { return html`<b key=${c.dow + '-' + c.hour}>${DN[c.dow]} ${hr(c.hour)}</b>`; })}</p>`}
+                ${(a.post_times || []).length > 0 && html`<p><span>When your posts get the most engagement</span>${a.post_times.slice(0, 3).map(function (c) { return html`<b key=${c.dow + '-' + c.hour}>${DN[c.dow]} ${hr(c.hour)}</b>`; })}</p>`}
+              </div>`}
+            ${!(a.posts || []).length && html`<p class="em-soc-hint">No posts were published in the last ${a.days} days.</p>`}
+          </div>`;
     }
         return { SocialsPane: SocialsPane, SocResults: SocResults };
     }
