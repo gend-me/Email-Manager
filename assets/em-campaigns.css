@@ -302,6 +302,9 @@ html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca-import-msg,
 html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca-msg { margin: 0; color: var(--sk-on); font-size: 13px; }
 html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__yes { display: grid; gap: 10px; padding-left: 26px; }
 html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__yes[hidden] { display: none; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__dm { display: grid; gap: 10px; padding-left: 26px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__dm[hidden] { display: none; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__block > small { color: var(--sk-mute, #6b7280); font-size: 12.5px; }
 html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-cmp-auto-else { margin: 0 0 16px; }
 html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-cmp-auto-else a { color: var(--sk-acc); }
@@ -309,6 +312,7 @@ html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-cmp-auto-else a { c
     html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__form { padding: 4px 10px 12px; }
     html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca fieldset { padding: 12px; }
     html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__yes { padding-left: 0; }
+    html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__dm { padding-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
     html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca > summary::before { transition: none; }

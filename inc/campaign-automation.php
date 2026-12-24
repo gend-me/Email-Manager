@@ -13,6 +13,11 @@
  * - Replies (read from the Talk Flows inbox): stop the emails on any reply, a "no thanks" unsubscribes, email the site
  *   admin about replies, optional automatic answer to a "yes".
  * - Stop when the person becomes a member of the site.
+ * - 2026-12-24: a "yes" can add them to another list (e.g. one whose sequence sends what they said yes to), and a
+ *   social follow-up: people who have not replied some days after their first email are listed, with a message drafted
+ *   for the platform they use most (profile links come from the import), for a person to send by hand. Facebook,
+ *   Instagram, Threads and LinkedIn give no way to send a first message to someone through their APIs, so nothing here
+ *   sends a DM; it opens the conversation and records what was sent.
  *
  * Settings live in the campaign (em_campaigns option, key 'auto'); the queue in {prefix}em_campaign_queue. Nothing here
  * applies to a campaign that has never had automation saved, so campaigns run by other plugins are unchanged.
@@ -84,6 +89,8 @@ function em_campaign_auto_defaults()
         'yes_on'    => false,
         'yes_subject' => '',
         'yes_text'  => '',
+        'yes_list'  => 0,                    // a "yes" also adds them to this list (0 = none)
+        'dm'        => array('on' => false, 'days' => 3, 'text' => '', 'note' => ''),   // social follow-up, sent by hand
         'stop_member' => true,
         'require_source' => true,
         'tz_list'   => array(),              // {list_id: time zone} (blank = the sending hours' time zone)
@@ -134,6 +141,7 @@ function em_campaign_auto($c)
     $a = array_replace(em_campaign_auto_defaults(), $c['auto']);
     $a['window'] = array_replace(em_campaign_auto_defaults()['window'], (array) $a['window']);
     $a['test']   = array_replace(em_campaign_auto_defaults()['test'], (array) $a['test']);
+    $a['dm']     = array_replace(em_campaign_auto_defaults()['dm'], (array) $a['dm']);
     return $a;
 }
 
@@ -250,6 +258,29 @@ function em_campaign_auto_save($cid, array $in)
     }
     if (isset($in['yes_text'])) {
         $a['yes_text'] = mb_substr(sanitize_textarea_field((string) $in['yes_text']), 0, 4000);
+    }
+    if (isset($in['yes_list'])) {
+        $yl = (int) $in['yes_list'];
+        if ($yl && !em_get_list($yl)) {
+            return new WP_Error('bad_list', __('Choose a list for the people who say yes, or none.', 'email-manager'), array('status' => 400));
+        }
+        if ($yl && in_array($yl, $lists, true)) {
+            return new WP_Error('bad_list', __('People who say yes leave this campaign’s lists, so choose another list for them.', 'email-manager'), array('status' => 400));
+        }
+        $a['yes_list'] = $yl;
+    }
+    // Social follow-up (sent by hand): after how many days, and the message (LinkedIn gets the short note).
+    if (isset($in['dm']) && is_array($in['dm'])) {
+        $dm = $in['dm'];
+        $a['dm'] = array(
+            'on'   => !empty($dm['on']),
+            'days' => max(0, min(30, (int) ($dm['days'] ?? $a['dm']['days']))),
+            'text' => mb_substr(sanitize_textarea_field((string) ($dm['text'] ?? $a['dm']['text'])), 0, 1000),
+            'note' => mb_substr(sanitize_textarea_field((string) ($dm['note'] ?? $a['dm']['note'])), 0, 300),
+        );
+        if ($a['dm']['on'] && trim($a['dm']['text']) === '') {
+            return new WP_Error('no_dm', __('Write the social follow-up message, or switch it off.', 'email-manager'), array('status' => 400));
+        }
     }
     // Each list's own time zone (blank = the sending hours' one).
     if (isset($in['tz_list'])) {
@@ -389,7 +420,7 @@ function em_campaign_queue_import($cid, $list_id, array $rows)
         $data = array();
         foreach ((array) ($row['data'] ?? array()) as $k => $v) {
             $k = sanitize_key((string) $k);
-            if ($k !== '' && count($data) < 30 && !in_array($k, array('first_name', 'unsubscribe_url'), true)) {
+            if ($k !== '' && $k[0] !== '_' && count($data) < 30 && !in_array($k, array('first_name', 'unsubscribe_url'), true)) {   // _keys: the campaign's own notes
                 $data[$k] = mb_substr(sanitize_text_field((string) $v), 0, 500);
             }
         }
@@ -752,17 +783,33 @@ function em_campaign_on_reply($c, $a, $p, $r)
     } else {
         em_campaign_queue_stop($p, $r->kind === 'yes' ? 'replied_yes' : 'replied');
     }
-    $sent = $r->kind === 'yes' && !empty($a['yes_on']) ? em_campaign_auto_answer($a, $p, $r) : false;
+    $sent   = $r->kind === 'yes' && !empty($a['yes_on']) ? em_campaign_auto_answer($a, $p, $r) : false;
+    $joined = $r->kind === 'yes' ? em_campaign_yes_join($a, $p) : '';
     if (empty($a['notify'])) {
         return;
     }
     $who  = $p->name !== '' ? $p->name : $p->email;
     $what = $r->kind === 'no' ? __('said no thanks', 'email-manager') : ($r->kind === 'yes' ? __('said yes', 'email-manager') : __('replied', 'email-manager'));
     $body = sprintf(__('%1$s (%2$s) %3$s to the "%4$s" campaign. Their emails have stopped.', 'email-manager'), $who, $p->email, $what, $c['name']) . "\n\n"
-        . ($r->kind === 'yes' ? ($sent ? __('Your automatic answer went to them.', 'email-manager') : __('No automatic answer was sent: answer them yourself.', 'email-manager')) . "\n\n" : '')
+        . ($r->kind === 'yes' && $sent ? __('Your automatic answer went to them.', 'email-manager') . "\n\n" : '')
+        . ($joined !== '' ? sprintf(__('They were added to the list "%s", whose emails answer them.', 'email-manager'), $joined) . "\n\n" : '')
+        . ($r->kind === 'yes' && !$sent && $joined === '' ? __('No automatic answer was sent: answer them yourself.', 'email-manager') . "\n\n" : '')
         . ($r->kind === 'no' ? '' : __('They wrote:', 'email-manager') . "\n" . mb_substr(em_campaign_reply_top(wp_strip_all_tags((string) $r->body_plain)), 0, 1500) . "\n\n")
         . __('Answer from the Talk Flows inbox:', 'email-manager') . ' ' . admin_url('admin.php?page=talk-flows') . "\n";
     wp_mail(get_option('admin_email'), sprintf('[%s] %s: %s %s', wp_specialchars_decode(get_bloginfo('name'), ENT_QUOTES), $c['name'], $who, $what), $body);
+}
+
+/** A "yes" adds them to the campaign's yes list, when it has one (its sequences then send what they said yes to).
+ * @return string The list's name, or '' when nobody was added. */
+function em_campaign_yes_join($a, $p)
+{
+    $lid = (int) ($a['yes_list'] ?? 0);
+    $l   = $lid ? em_get_list($lid) : null;
+    if (!$l || em_is_unsubscribed($p->email)) {
+        return '';
+    }
+    $r = em_add_subscriber($p->email, (string) $p->name, '', array($lid));
+    return $r && !is_wp_error($r) ? (string) $l->name : '';
 }
 
 /** The automatic answer to a "yes", from the campaign's sender, in the same conversation. */
@@ -863,7 +910,10 @@ function em_campaign_row_tokens($c, $p, $email = null)
     );
     $data = $p && !empty($p->data) ? (array) json_decode((string) $p->data, true) : array();
     foreach ($data as $k => $v) {
-        $fill['{' . sanitize_key($k) . '}'] = esc_html((string) $v);
+        $k = (string) $k;
+        if (is_scalar($v) && $k !== '' && $k[0] !== '_') {
+            $fill['{' . sanitize_key($k) . '}'] = esc_html((string) $v);
+        }
     }
     if ($p) {
         $p->data_array = $data;
@@ -1273,6 +1323,240 @@ add_action('rest_api_init', function () {
     ));
 });
 
+// ─── Social follow-up (sent by hand) ─────────────────────────────────────────
+
+/** The platforms a follow-up can go to, in the order tried when the import names no main one. */
+function em_campaign_dm_platforms()
+{
+    return array('linkedin' => 'LinkedIn', 'instagram' => 'Instagram', 'facebook' => 'Facebook', 'threads' => 'Threads');
+}
+
+/** Their profile links from the import (columns linkedin, instagram, facebook, threads), checked against each site. */
+function em_campaign_dm_profiles($data)
+{
+    $hosts = array(
+        'linkedin'  => '/^(?:[a-z]{2,3}\.)?linkedin\.com$/',
+        'instagram' => '/^instagram\.com$/',
+        'facebook'  => '/^(?:m\.|web\.)?(?:facebook|fb)\.com$/',
+        'threads'   => '/^threads\.(?:net|com)$/',
+    );
+    $out = array();
+    foreach ($hosts as $k => $re) {
+        $u = trim((string) ($data[$k] ?? ''));
+        if ($u === '') {
+            continue;
+        }
+        if (!preg_match('#^https?://#i', $u)) {
+            $u = 'https://' . ltrim($u, '/');
+        }
+        $u    = esc_url_raw($u, array('http', 'https'));
+        $host = preg_replace('/^www\./', '', strtolower((string) wp_parse_url($u, PHP_URL_HOST)));
+        $path = trim((string) wp_parse_url($u, PHP_URL_PATH), '/');
+        if ($u !== '' && preg_match($re, $host) && $path !== '') {
+            $out[$k] = array('url' => $u, 'path' => $path);
+        }
+    }
+    return $out;
+}
+
+/** Where a message can be started: a person on LinkedIn (not a company page), any of the others. */
+function em_campaign_dm_open($platform, $prof)
+{
+    $path = $prof['path'];
+    $seg  = explode('/', $path);
+    switch ($platform) {
+        case 'linkedin':
+            return $seg[0] === 'in' && !empty($seg[1]) ? $prof['url'] : '';
+        case 'instagram':
+            return preg_match('/^[a-z0-9._]{1,30}$/i', $seg[0]) && !in_array(strtolower($seg[0]), array('p', 'reel', 'reels', 'explore', 'stories'), true) ? 'https://ig.me/m/' . rawurlencode($seg[0]) : '';
+        case 'facebook':
+            // A page or profile name opens Messenger; profile.php?id= and the like open the profile.
+            return preg_match('/^[a-z0-9.\-]{3,80}$/i', $seg[0]) && !in_array(strtolower($seg[0]), array('profile.php', 'pages', 'groups', 'people', 'pg'), true) ? 'https://m.me/' . rawurlencode($seg[0]) : $prof['url'];
+        case 'threads':
+            return strpos($seg[0], '@') === 0 ? $prof['url'] : '';   // messages are sent from the profile in the app
+    }
+    return '';
+}
+
+/** The one platform to follow up on: the import's main_platform when it can be messaged there, else the first that can. */
+function em_campaign_dm_pick($data, $profiles)
+{
+    $order = array_keys(em_campaign_dm_platforms());
+    $main  = strtolower(trim((string) ($data['main_platform'] ?? '')));
+    if (in_array($main, $order, true)) {
+        array_unshift($order, $main);
+    }
+    foreach (array_unique($order) as $k) {
+        if (isset($profiles[$k]) && em_campaign_dm_open($k, $profiles[$k]) !== '') {
+            return $k;
+        }
+    }
+    return '';
+}
+
+/** One person's follow-up: platform, links and the drafted message (plain text). */
+function em_campaign_dm_item($c, $a, $p)
+{
+    $data = $p->data ? (array) json_decode((string) $p->data, true) : array();
+    $prof = em_campaign_dm_profiles($data);
+    $plat = em_campaign_dm_pick($data, $prof);
+    $fill = array_map(function ($v) { return wp_specialchars_decode(wp_strip_all_tags((string) $v), ENT_QUOTES); }, em_campaign_row_tokens($c, $p));
+    $first = trim((string) ($data['hi'] ?? ''));
+    if ($first === '') {
+        $first = (string) $p->name !== '' ? strtok((string) $p->name, ' ') : __('there', 'email-manager');
+    }
+    $fill['{first_name}'] = $first;
+    $fill['{sent}']       = $p->added_at ? wp_date('M j', strtotime($p->added_at . ' UTC')) : '';
+    $tpl  = $plat === 'linkedin' && trim((string) $a['dm']['note']) !== '' ? (string) $a['dm']['note'] : (string) $a['dm']['text'];
+    $text = trim(preg_replace('/\{[a-z0-9_]+\}/', '', strtr($tpl, $fill)));
+    $dm   = isset($data['_dm']) && is_array($data['_dm']) ? $data['_dm'] : null;
+    $links = array();
+    foreach ($prof as $k => $x) {
+        $links[] = array('platform' => $k, 'label' => em_campaign_dm_platforms()[$k], 'url' => $x['url'], 'open' => em_campaign_dm_open($k, $x));
+    }
+    return array(
+        'id'          => (int) $p->id,
+        'campaign_id' => (string) $c['id'],
+        'campaign'    => (string) $c['name'],
+        'name'        => (string) $p->name,
+        'business'    => (string) ($data['business'] ?? ''),
+        'city'        => trim((string) ($data['city'] ?? '') . ((string) ($data['region'] ?? '') !== '' ? ', ' . $data['region'] : ''), ', '),
+        'website'     => esc_url_raw((string) ($data['website'] ?? '')),
+        'email'       => (string) $p->email,
+        'emailed'     => (string) $p->added_at,
+        'status'      => (string) $p->status,
+        'platform'    => $plat,
+        'label'       => $plat !== '' ? em_campaign_dm_platforms()[$plat] : '',
+        'open'        => $plat !== '' ? em_campaign_dm_open($plat, $prof[$plat]) : '',
+        'is_note'     => $plat === 'linkedin' && trim((string) $a['dm']['note']) !== '',
+        'text'        => $text,
+        'links'       => $links,
+        'dm'          => $dm,
+    );
+}
+
+/**
+ * Follow-ups for the campaigns this user may run: 'due' = still in the emails (no reply, not stopped), first email
+ * at least the set days ago, a profile to message, nothing sent yet; 'done' = sent, skipped or said yes, newest first.
+ */
+function em_campaign_dm_list($show = 'due', $only = '')
+{
+    global $wpdb;
+    static $counts = null;   // 'none': only the counts, once a page (every campaign card asks)
+    if ($show === 'none' && $counts !== null) {
+        return $counts;
+    }
+    $t = em_campaign_queue_table();
+    $out = array('campaigns' => array(), 'items' => array());
+    if (!$wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $t))) {
+        return $out;
+    }
+    foreach (em_campaigns() as $c) {
+        $a = em_campaign_auto($c);
+        if (!$a || empty($a['dm']['on']) || !em_campaign_can($c)) {
+            continue;
+        }
+        $cut  = gmdate('Y-m-d H:i:s', time() - (int) $a['dm']['days'] * DAY_IN_SECONDS);
+        $due  = 0;
+        $done = 0;
+        $items = array();
+        // At most a few hundred people a campaign are in its emails at once (12-month retention, a few a day).
+        foreach ((array) $wpdb->get_results($wpdb->prepare("SELECT * FROM $t WHERE campaign_id = %s AND added_at IS NOT NULL AND data IS NOT NULL ORDER BY added_at ASC LIMIT 2000", $c['id'])) as $p) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+            $data = (array) json_decode((string) $p->data, true);
+            if (!empty($data['_dm'])) {
+                $done++;
+                if ($show === 'done' && ($only === '' || $only === $c['id'])) {
+                    $items[] = $p;
+                }
+                continue;
+            }
+            if ($p->status !== 'added' || (string) $p->added_at > $cut) {
+                continue;
+            }
+            $prof = em_campaign_dm_profiles($data);
+            if (em_campaign_dm_pick($data, $prof) === '') {
+                continue;
+            }
+            $due++;
+            if ($show === 'due' && ($only === '' || $only === $c['id'])) {
+                $items[] = $p;
+            }
+        }
+        $out['campaigns'][] = array('id' => $c['id'], 'name' => $c['name'], 'days' => (int) $a['dm']['days'], 'due' => $due, 'done' => $done);
+        foreach ($items as $p) {
+            $out['items'][] = em_campaign_dm_item($c, $a, $p);
+        }
+    }
+    if ($show === 'none') {
+        $counts = $out;
+    }
+    if ($show === 'done') {
+        usort($out['items'], function ($x, $y) { return strcmp((string) ($y['dm']['at'] ?? ''), (string) ($x['dm']['at'] ?? '')); });
+        $out['items'] = array_slice($out['items'], 0, 100);
+    }
+    return $out;
+}
+
+/**
+ * Record a follow-up: messaged (on a platform), skip, yes (they said yes in the DM: they leave the emails, join the
+ * yes list, and get the automatic answer by email when it is on) or undo.
+ */
+function em_campaign_dm_mark($cid, $qid, $action, $platform = '')
+{
+    global $wpdb;
+    $c = em_campaign($cid);
+    $a = $c ? em_campaign_auto($c) : null;
+    $t = em_campaign_queue_table();
+    $p = $a ? $wpdb->get_row($wpdb->prepare("SELECT * FROM $t WHERE id = %d AND campaign_id = %s", (int) $qid, $cid)) : null; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+    if (!$p) {
+        return new WP_Error('not_found', __('That person is not in this campaign.', 'email-manager'), array('status' => 404));
+    }
+    $data = (array) json_decode((string) $p->data, true);
+    if ($action === 'undo') {
+        unset($data['_dm']);
+    } elseif (in_array($action, array('messaged', 'skip', 'yes'), true)) {
+        $platform = array_key_exists($platform, em_campaign_dm_platforms()) ? $platform : '';
+        if ($action === 'messaged' && $platform === '') {
+            return new WP_Error('bad_platform', __('Say where the message was sent.', 'email-manager'), array('status' => 400));
+        }
+        $data['_dm'] = array('at' => current_time('mysql', true), 'by' => get_current_user_id(), 'what' => $action, 'platform' => $platform);
+    } else {
+        return new WP_Error('bad_action', __('Unknown action.', 'email-manager'), array('status' => 400));
+    }
+    $wpdb->update($t, array('data' => wp_json_encode($data), 'updated_at' => current_time('mysql', true)), array('id' => (int) $p->id));
+    $note = '';
+    if ($action === 'yes' && $p->status === 'added') {
+        em_campaign_queue_stop($p, 'replied_yes');
+        $joined = em_campaign_yes_join($a, $p);
+        $note   = $joined !== '' ? sprintf(__('Their emails stopped and they were added to “%s”.', 'email-manager'), $joined) : __('Their emails stopped. Send them what they said yes to.', 'email-manager');
+    }
+    $p->data = wp_json_encode($data);
+    return array('success' => true, 'note' => $note, 'item' => em_campaign_dm_item($c, $a, $p));
+}
+
+add_action('rest_api_init', function () {
+    register_rest_route('em/v1', '/campaign-followups', array(
+        'methods'             => WP_REST_Server::READABLE,
+        'permission_callback' => function () {
+            return em_rest_permission_check();   // each campaign is checked with em_campaign_can in the list
+        },
+        'callback'            => function (WP_REST_Request $r) {
+            $show = $r['show'] === 'done' ? 'done' : 'due';
+            return em_campaign_dm_list($show, sanitize_key((string) $r['campaign']));
+        },
+    ));
+    register_rest_route('em/v1', '/campaigns/(?P<id>[a-z0-9_]+)/followups/(?P<qid>\d+)', array(
+        'methods'             => WP_REST_Server::CREATABLE,
+        'permission_callback' => function (WP_REST_Request $r) {
+            return em_rest_permission_check() && em_campaign_can(sanitize_key($r['id']));
+        },
+        'callback'            => function (WP_REST_Request $r) {
+            $b = (array) $r->get_json_params();
+            return em_campaign_dm_mark(sanitize_key($r['id']), (int) $r['qid'], sanitize_key((string) ($b['action'] ?? '')), sanitize_key((string) ($b['platform'] ?? '')));
+        },
+    ));
+});
+
 // ─── The panel on the campaign card ──────────────────────────────────────────
 
 function em_campaign_auto_render($c)
@@ -1430,7 +1714,36 @@ function em_campaign_auto_render($c)
     echo $chk('yes_on', $a['yes_on'], __('Answer a "yes" automatically', 'email-manager'), __('Sent from the sender address, in the same conversation, with the footer.', 'email-manager')); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
     echo '<div class="em-ca__yes"><label class="em-ca__block">' . esc_html__('Subject (used when their reply has none)', 'email-manager') . '<input type="text" name="yes_subject" maxlength="200" value="' . esc_attr($a['yes_subject']) . '"></label>';
     echo '<label class="em-ca__block">' . esc_html__('Answer (plain text; {name} is their name)', 'email-manager') . '<textarea name="yes_text" rows="5" maxlength="4000">' . esc_textarea($a['yes_text']) . '</textarea></label></div>';
+    echo '<label class="em-ca__block">' . esc_html__('A "yes" also adds them to', 'email-manager') . '<select name="yes_list"><option value="0">' . esc_html__('No list', 'email-manager') . '</option>';
+    static $all_lists = null;
+    $all_lists = $all_lists ?? (array) em_get_all_lists();
+    foreach ($all_lists as $l) {
+        $l = (object) $l;
+        if (!in_array((int) $l->id, $lists, true)) {
+            echo '<option value="' . (int) $l->id . '"' . selected((int) $a['yes_list'], (int) $l->id, false) . '>' . esc_html($l->name) . '</option>';
+        }
+    }
+    echo '</select><small>' . esc_html__('That list’s sequences then send them what they said yes to.', 'email-manager') . '</small></label>';
     echo '</fieldset>';
+
+    // 6. Social follow-up, sent by hand.
+    $dm = $a['dm'];
+    echo '<fieldset class="em-ca__dmset"><legend>' . esc_html__('Social follow-up', 'email-manager') . '</legend>';
+    echo '<p class="description">' . esc_html__('People still in the emails, with no reply, some days after their first email are listed under Socials › Influencers › Follow-ups, with this message drafted for the one platform they use most. You send it yourself: Facebook, Instagram, Threads and LinkedIn do not let apps start a conversation. Their profiles come from the import’s linkedin, instagram, facebook and threads columns (only links their own website shows), and main_platform picks one.', 'email-manager') . '</p>';
+    echo $chk('dm[on]', !empty($dm['on']), __('List people for a social follow-up', 'email-manager')); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+    echo '<div class="em-ca__dm"><label class="em-ca__inline">' . esc_html__('After', 'email-manager') . ' <input type="number" min="0" max="30" name="dm[days]" value="' . esc_attr((int) $dm['days']) . '"> ' . esc_html__('days with no reply', 'email-manager') . '</label>';
+    echo '<label class="em-ca__block">' . esc_html__('Message ({first_name}, {name}, {sent} = the day of the first email, and the import’s columns)', 'email-manager') . '<textarea name="dm[text]" rows="5" maxlength="1000">' . esc_textarea($dm['text']) . '</textarea></label>';
+    echo '<label class="em-ca__block">' . esc_html__('LinkedIn connection note (300 characters at most; blank: the message)', 'email-manager') . '<textarea name="dm[note]" rows="3" maxlength="300">' . esc_textarea($dm['note']) . '</textarea></label>';
+    if ($set && !empty($dm['on'])) {
+        $due = 0;
+        foreach (em_campaign_dm_list('none', $c['id'])['campaigns'] as $x) {
+            $due = $x['id'] === $c['id'] ? $x : $due;
+        }
+        if ($due) {
+            echo '<p class="description">' . esc_html(sprintf(__('Due now: %1$d. Sent or skipped so far: %2$d.', 'email-manager'), (int) $due['due'], (int) $due['done'])) . '</p>';
+        }
+    }
+    echo '</div></fieldset>';
 
     echo '<div class="em-ca__actions"><button type="submit" class="button button-primary">' . esc_html__('Save automation', 'email-manager') . '</button><span class="em-ca-msg" role="status"></span></div>';
     echo '</form></details>';

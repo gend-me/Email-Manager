@@ -143,9 +143,10 @@
         var queue = $f.find('input[name="join"]:checked').val() === 'queue';
         $f.find('.em-ca__queue').toggleClass('is-muted', !queue);
         $f.find('.em-ca__yes').prop('hidden', !$f.find('input[name="yes_on"]').is(':checked'));
+        $f.find('.em-ca__dm').prop('hidden', !$f.find('input[name="dm[on]"]').is(':checked'));
     }
     $(function () { $('.em-ca__form').each(function () { autoShow($(this)); }); });
-    $(document).on('change', '.em-ca__form input[name="join"], .em-ca__form input[name="yes_on"]', function () { autoShow($(this).closest('form')); });
+    $(document).on('change', '.em-ca__form input[name="join"], .em-ca__form input[name="yes_on"], .em-ca__form input[name="dm[on]"]', function () { autoShow($(this).closest('form')); });
 
     function autoUrl($el, path) { return cmpUrl + '/' + encodeURIComponent(String($el.closest('.em-ca').data('cmp-id'))) + path; }
     function keepOpen($el) {
