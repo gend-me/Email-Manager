@@ -4307,11 +4307,150 @@
           </div>`;
     }
 
+    // Find creators (owner 2026-12-22: "build the outreach assistant into the groups social influencers tab"). Creators
+    // come from the "Save to gend.me" bookmark on an Instagram profile the person has open, from the desktop app, or by
+    // hand. Nothing here visits Instagram or messages anyone: the site owner says yes or no, a yes can go straight into a
+    // campaign, and the message is copied for the person to send themselves.
+    var SOC_FIND_STATUS = [['new', 'Waiting'], ['approved', 'Approved'], ['emailed', 'Emailed'], ['joined', 'Joined'], ['rejected', 'Turned down']];
+    function socFindBookmark(root) {
+        var save = String(root).replace(/wp-json\/.*$/, 'wp-admin/admin-post.php') + '?action=bm_inf_find_save&root=' + encodeURIComponent(String(root).replace(/^https?:\/\/[^/]+/, ''));
+        // Runs on instagram.com when clicked: reads only the profile on screen and opens gend.me's save page with it.
+        var js = "(function(){var S=" + JSON.stringify(save) + ";var h=(location.pathname.split('/')[1]||'').toLowerCase();"
+            + "if(location.hostname.indexOf('instagram.com')<0||!/^[a-z0-9._]{1,30}$/.test(h)||['p','reel','reels','explore','stories','direct','accounts'].indexOf(h)>=0){alert('Open a creator\\u2019s Instagram profile first, then click this bookmark.');return;}"
+            + "var hd=document.querySelector('header')||document.body;var t=(hd.innerText||'');var fl='';"
+            + "var a=document.querySelector('a[href$=\"/followers/\"] span[title]');if(a)fl=a.getAttribute('title')||'';"
+            + "if(!fl){var mm=t.match(/([\\d.,]+\\s*[KkMm]?)\\s+followers/);if(mm)fl=mm[1];}"
+            + "var em=(t.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i)||[''])[0];var lk='';"
+            + "var l=hd.querySelector('a[href*=\"l.instagram.com\"]');if(l){try{lk=new URL(l.href).searchParams.get('u')||'';}catch(e){}}"
+            + "var nm='';var og=document.querySelector('meta[property=\"og:title\"]');if(og&&(og.content||'').toLowerCase().indexOf('@'+h)>=0)nm=og.content.replace(/\\s*\\(@.*$/,'').trim();"
+            + "var bio=t.split('\\n').filter(function(x){x=x.trim();return x&&x.toLowerCase()!==h&&!/^(follow|following|message|followed by|[\\d.,]+[KkMm]?\\s+(posts|followers|following))/i.test(x);}).join('\\n').slice(0,1200);"
+            + "window.open(S+'#'+encodeURIComponent(JSON.stringify({handle:h,followers:fl,email:em,link:lk,name:nm,bio:bio,url:location.href.split('?')[0]})),'gendsave','width=520,height=780');})();";
+        return 'javascript:' + encodeURIComponent(js);   // browsers %-decode a javascript: link before running it
+    }
+    function socFindDraft(f) {
+        var who = f.name ? f.name.split(' ')[0] : '@' + f.handle;
+        return 'Hi ' + who + ', I’m Jordan from gend.me. I like how you talk about ' + (f.niche && f.niche !== 'other' ? (f.niche === 'ai' ? 'AI' : f.niche) : 'building a business')
+            + ', and I’d like to build you a personal website for free. It stays free while you’re in our creator programme: you get your own code that gives your followers a 14-day free trial of gend.me, '
+            + 'and you earn commission on every plan they buy. '
+            + (f.site_link ? 'If you’re in, start here (it takes a few minutes): ' + f.site_link + ' ' : 'Want me to send the details? ')
+            + 'If it’s not for you, just say so and I won’t message again.';
+    }
+    function SocInfFind(props) {
+        var dState = useState({ loading: true, data: null, err: '' }); var d = dState[0], setD = dState[1];
+        var stState = useState('new'); var st = stState[0], setSt = stState[1];
+        var qState = useState(''); var q = qState[0], setQ = qState[1];
+        var msgState = useState(null); var msg = msgState[0], setMsg = msgState[1];
+        var addState = useState({ handle: '', followers: '', email: '', niche: '' }); var add = addState[0], setAdd = addState[1];
+        var pickState = useState({}); var pick = pickState[0], setPick = pickState[1];
+        var copiedState = useState(''); var copied = copiedState[0], setCopied = copiedState[1];
+        var bmRef = useRef(null);
+        var camps = (props.campaigns || []).filter(function (c) { return c.status !== 'ended'; });
+        function load(status, search) {
+            var s = status === undefined ? st : status, qq = search === undefined ? q : search;
+            socGet('influencers/finds?status=' + encodeURIComponent(s) + (qq ? '&q=' + encodeURIComponent(qq) : '')).then(function (r) { setD({ loading: false, data: r, err: '' }); })
+                .catch(function (e) { setD({ loading: false, data: null, err: cleanError(e) }); });
+        }
+        useEffect(function () { load(); }, []);
+        // Set the bookmark's href after render: a javascript: link written in the template is easy to break.
+        useEffect(function () { if (bmRef.current) bmRef.current.setAttribute('href', socFindBookmark(SOC_ROOT)); });
+        function act(f, action) {
+            setMsg(null);
+            var body = { action: action };
+            if (action === 'approve') { var cid = pick[f.id] === undefined ? (camps[0] ? String(camps[0].id) : '') : pick[f.id]; if (cid) body.campaign_id = cid; }
+            socPost('influencers/finds/' + f.id, body).then(function (r) {
+                setMsg({ ok: true, text: '@' + f.handle + (action === 'approve' ? ' approved. ' : (action === 'reject' ? ' turned down.' : (action === 'messaged' ? ' marked messaged.' : (action === 'email' ? ' emailed. ' : ' is waiting again.')))) + (r && r.note ? r.note : '') });
+                load(); if (action === 'approve' && props.onChanged) props.onChanged();
+            }).catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        function saveEmail(f, v) {
+            if (v === f.email) return;
+            socPost('influencers/finds/' + f.id, { action: 'edit', email: v }).then(function () { load(); }).catch(function (e) { setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        function addOne(e) {
+            e.preventDefault(); setMsg(null);
+            socPost('influencers/finds', Object.assign({ source: 'manual' }, add)).then(function (r) {
+                setMsg({ ok: true, text: r.note || 'Added.' }); setAdd({ handle: '', followers: '', email: '', niche: '' }); setSt('new'); load('new');
+            }).catch(function (x) { setMsg({ ok: false, text: cleanError(x) }); });
+        }
+        function copy(key, text) { socCopy(text, function () { setCopied(key); setTimeout(function () { setCopied(''); }, 1500); }); }
+        var r = d.data, counts = (r && r.counts) || {};
+        var fmt = function (n) { return n >= 1000000 ? (n / 1000000).toFixed(1).replace(/\.0$/, '') + 'M' : (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n)); };
+        return html`
+          <div class="em-soc-infpage em-soc-find">
+            <div class="em-soc-infpage-head">
+              <div><h3>Find creators</h3><p>Creators you or the gend.me desktop app found. Say yes or no to each one; a yes goes into a campaign as a prospect, and you send the message yourself.</p></div>
+            </div>
+            ${msg && html`<p class=${'em-soc-note ' + (msg.ok ? 'is-ok' : 'is-err')} role="status">${msg.text}</p>`}
+            <section class="em-soc-sec em-soc-find-tools">
+              <div>
+                <h4>Save from Instagram</h4>
+                <p class="em-soc-hint">Drag this button to your bookmarks bar. Open a creator’s profile on instagram.com, click the bookmark, check the details and save. It only reads the profile you have open.</p>
+                <a ref=${bmRef} class="em-soc-btn is-primary em-soc-find-bm" href="#" onClick=${function (e) { e.preventDefault(); setMsg({ ok: true, text: 'Drag the button to your bookmarks bar instead of clicking it here.' }); }}>Save to gend.me</a>
+              </div>
+              <form class="em-soc-find-add" onSubmit=${addOne}>
+                <h4>Add by hand</h4>
+                <div class="em-soc-aud-row">
+                  <input class="em-soc-in" required placeholder="@handle" aria-label="Instagram handle" value=${add.handle} onInput=${function (e) { setAdd(Object.assign({}, add, { handle: e.target.value })); }} />
+                  <input class="em-soc-in" placeholder="Followers (12.4k)" aria-label="Followers" value=${add.followers} onInput=${function (e) { setAdd(Object.assign({}, add, { followers: e.target.value })); }} />
+                </div>
+                <div class="em-soc-aud-row">
+                  <input class="em-soc-in" type="email" placeholder="Collab email" aria-label="Collab email" value=${add.email} onInput=${function (e) { setAdd(Object.assign({}, add, { email: e.target.value })); }} />
+                  <select class="em-soc-in" aria-label="Niche" value=${add.niche} onChange=${function (e) { setAdd(Object.assign({}, add, { niche: e.target.value })); }}>
+                    <option value="">Niche</option>${((r && r.niches) || []).map(function (n) { return html`<option key=${n} value=${n}>${n === 'ai' ? 'AI' : n}</option>`; })}
+                  </select>
+                  <button type="submit" class="em-soc-btn">Add</button>
+                </div>
+              </form>
+            </section>
+            <div class="em-soc-choices" role="tablist" aria-label="Show">
+              ${SOC_FIND_STATUS.map(function (x) {
+                return html`<button type="button" key=${x[0]} role="tab" aria-selected=${st === x[0] ? 'true' : 'false'} class=${'em-msgr-pill' + (st === x[0] ? ' is-active' : '')}
+                  onClick=${function () { setSt(x[0]); load(x[0]); }}>${x[1]} <small>${counts[x[0]] || 0}</small></button>`;
+              })}
+            </div>
+            <input type="search" class="em-soc-in" placeholder="Search handle, name, email or bio…" value=${q} onInput=${function (e) { setQ(e.target.value); }} onKeyDown=${function (e) { if (e.key === 'Enter') load(st, e.target.value); }} />
+            ${d.loading && html`<div class="em-msgr-empty-sm">Loading…</div>`}
+            ${d.err && html`<div class="em-msgr-empty-sm em-chat-err">${d.err}</div>`}
+            ${r && r.items.length === 0 && html`<div class="em-msgr-empty-sm">${st === 'new' ? 'Nobody waiting. Save a creator from Instagram with the bookmark, or add one by hand.' : 'Nobody here yet.'}</div>`}
+            ${r && !r.can_review && r.items.length > 0 && html`<p class="em-soc-hint">Only the site owner can say yes or no. You can still add creators and fill in their email.</p>`}
+            <div class="em-soc-applist">
+              ${(r ? r.items : []).map(function (f) {
+                var draft = socFindDraft(f);
+                return html`<div key=${f.id} class=${'em-soc-app em-soc-find-row is-' + f.status}>
+                  <span class="em-soc-inf-id">
+                    <b>${f.profile_url ? html`<a href=${f.profile_url} target="_blank" rel="noopener noreferrer">@${f.handle}</a>` : '@' + f.handle}${f.name ? html` <span class="em-soc-find-name">${f.name}</span>` : null}</b>
+                    <small>${[f.followers ? fmt(f.followers) + ' followers' : 'followers unknown', f.niche === 'ai' ? 'AI' : f.niche, f.country === 'CA' ? 'Canada' : (f.country === 'US' ? 'United States' : ''),
+                      { bookmark: 'saved from Instagram', desktop: 'from the desktop app', search: 'found by web search', manual: 'added by hand' }[f.source] || '', 'found ' + socDay(f.found)].filter(Boolean).join(' · ')}</small>
+                    ${f.bio && html`<span class="em-soc-find-bio">${f.bio.length > 220 ? f.bio.slice(0, 220) + '…' : f.bio}</span>`}
+                    ${f.link && html`<a class="em-soc-find-link" href=${f.link} target="_blank" rel="noopener noreferrer nofollow">${f.link.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60)}</a>`}
+                    <input class="em-soc-in em-soc-find-email" type="email" placeholder="Collab email (from their bio, link or media kit)" aria-label=${'Collab email for @' + f.handle}
+                      defaultValue=${f.email} onBlur=${function (e) { saveEmail(f, e.target.value.trim()); }} />
+                  </span>
+                  <span class="em-soc-app-add em-soc-find-acts">
+                    ${(f.status === 'new' || f.status === 'rejected') && r.can_review && html`
+                      ${f.status === 'new' && camps.length > 0 && html`<select class="em-soc-in" aria-label="Campaign" value=${pick[f.id] === undefined ? String(camps[0].id) : pick[f.id]}
+                        onChange=${function (e) { var v = e.target.value; setPick(function (o) { var n = Object.assign({}, o); n[f.id] = v; return n; }); }}>
+                        ${camps.map(function (c) { return html`<option key=${c.id} value=${String(c.id)}>Yes → ${c.name}</option>`; })}<option value="">Yes, no campaign yet</option></select>`}
+                      <button type="button" class="em-soc-btn is-primary" onClick=${function () { act(f, 'approve'); }}>Approve</button>
+                      ${f.status === 'new' && html`<button type="button" class="em-soc-btn" onClick=${function () { act(f, 'reject'); }}>Turn down</button>`}`}
+                    ${f.status !== 'new' && f.status !== 'rejected' && r.can_review && html`<button type="button" class="em-soc-btn" onClick=${function () { act(f, 'reopen'); }}>Back to waiting</button>`}
+                    ${f.status !== 'rejected' && html`<button type="button" class="em-soc-btn" onClick=${function () { copy('dm' + f.id, draft); }}>${copied === 'dm' + f.id ? 'Copied' : 'Copy message'}</button>`}
+                    ${f.profile_url && f.status !== 'rejected' && html`<a class="em-soc-btn" href=${'https://ig.me/m/' + encodeURIComponent(f.handle)} target="_blank" rel="noopener noreferrer">Open DM</a>`}
+                    ${f.site_link && html`<button type="button" class="em-soc-btn" title="Their own link to the free site form, filled in for them (works for 60 days)" onClick=${function () { copy('ln' + f.id, f.site_link); }}>${copied === 'ln' + f.id ? 'Copied' : 'Copy site link'}</button>`}
+                    ${f.can_email && html`<button type="button" class="em-soc-btn is-primary" title="One email from Jordan with their link, and one follow-up 5 days later unless they reply or start" onClick=${function () { if (window.confirm('Email @' + f.handle + ' at ' + f.email + ' now?')) act(f, 'email'); }}>Email them</button>`}
+                    ${f.status === 'approved' && r.can_review && html`<button type="button" class="em-soc-btn" onClick=${function () { act(f, 'messaged'); }}>Mark messaged</button>`}
+                  </span>
+                </div>`;
+              })}
+            </div>
+          </div>`;
+    }
+
     function SocInfluencersView(props) {
         var dState = useState({ loading: true, items: [], programs: [], currency: '$', err: '' }); var d = dState[0], setD = dState[1];
         var editState = useState(null); var edit = editState[0], setEdit = editState[1];
         var ekState = useState(0); var editKey = ekState[0], setEditKey = ekState[1];
-        var MODES = [['campaigns', 'Campaigns'], ['recruiting', 'Recruiting'], ['performance', 'Performance'], ['payments', 'Payments']];
+        var MODES = [['campaigns', 'Campaigns'], ['find', 'Find creators'], ['recruiting', 'Recruiting'], ['performance', 'Performance'], ['payments', 'Payments']];
         var modeState = useState(function () { var v = ''; try { v = sessionStorage.getItem('emSocInfMode.' + (SOC_OPTS.key || '') + cfg.currentUserId) || ''; } catch (e) {} return MODES.some(function (x) { return x[0] === v; }) ? v : 'campaigns'; });
         var mode = modeState[0], setModeRaw = modeState[1];
         function setMode(v) { setModeRaw(v); try { sessionStorage.setItem('emSocInfMode.' + (SOC_OPTS.key || '') + cfg.currentUserId, v); } catch (e) {} }
@@ -4328,7 +4467,7 @@
           })}
         </div>`;
         if (mode !== 'campaigns') {
-            var page = mode === 'recruiting' ? html`<${SocInfRecruiting} campaigns=${d.items} currency=${d.currency} onChanged=${load} />`
+            var page = mode === 'find' ? html`<${SocInfFind} campaigns=${d.items} onChanged=${load} />` : mode === 'recruiting' ? html`<${SocInfRecruiting} campaigns=${d.items} currency=${d.currency} onChanged=${load} />`
                 : (mode === 'performance' ? html`<${SocInfPerformance} campaigns=${d.items} currency=${d.currency} />`
                 : html`<${SocInfPayments} campaigns=${d.items} currency=${d.currency} onChanged=${load} />`);
             return html`<div class="em-soc-infwrap">${props.views && html`<div class="em-soc-infwrap-top">${props.views}</div>`}${nav}<div class="em-soc-infpage-scroll">${page}</div></div>`;
