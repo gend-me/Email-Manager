@@ -118,4 +118,129 @@
             })
             .fail(function (xhr) { $box.prop('checked', !on).prop('disabled', false); fail(xhr); });
     });
+
+    // ── Automation panel (2026-12-23): each campaign's own settings, queue import and daily amounts. ──
+    function autoData($f) {
+        var d = { daily: {}, window: {}, tz_list: {}, test: {}, ramp: {} };
+        $f.find('input, textarea, select').each(function () {
+            var el = this, name = el.name;
+            if (!name || el.type === 'file' || $(el).closest('.em-ca__import').length && name !== 'require_source') { return; }
+            var v = el.type === 'checkbox' ? el.checked : (el.type === 'radio' ? (el.checked ? el.value : undefined) : el.value);
+            if (v === undefined) { return; }
+            // name, name[key] or name[key][sub]
+            var m = name.match(/^([a-z_]+)(?:\[([^\]]*)\])?(?:\[([^\]]*)\])?$/);
+            if (!m) { return; }
+            if (m[2] === undefined) { d[m[1]] = v; return; }
+            d[m[1]] = d[m[1]] || {};
+            if (m[3] === undefined) { d[m[1]][m[2]] = v; return; }
+            d[m[1]][m[2]] = d[m[1]][m[2]] || {};
+            d[m[1]][m[2]][m[3]] = v;
+        });
+        d.ramp = Object.keys(d.ramp).map(function (k) { return d.ramp[k]; });
+        return d;
+    }
+    function autoShow($f) {
+        var queue = $f.find('input[name="join"]:checked').val() === 'queue';
+        $f.find('.em-ca__queue').toggleClass('is-muted', !queue);
+        $f.find('.em-ca__yes').prop('hidden', !$f.find('input[name="yes_on"]').is(':checked'));
+    }
+    $(function () { $('.em-ca__form').each(function () { autoShow($(this)); }); });
+    $(document).on('change', '.em-ca__form input[name="join"], .em-ca__form input[name="yes_on"]', function () { autoShow($(this).closest('form')); });
+
+    function autoUrl($el, path) { return cmpUrl + '/' + encodeURIComponent(String($el.closest('.em-ca').data('cmp-id'))) + path; }
+    function keepOpen($el) {
+        var $c = $el.closest('.em-cmp'), id = String($c.data('cmp-id'));
+        var ids = openIds().filter(function (x) { return x !== id; }); ids.push(id);
+        try { window.sessionStorage.setItem(openKey, JSON.stringify(ids)); window.sessionStorage.setItem('em-ca-open', id); } catch (e) {}
+    }
+    $(function () {
+        var id = null;
+        try { id = window.sessionStorage.getItem('em-ca-open'); window.sessionStorage.removeItem('em-ca-open'); } catch (e) {}
+        if (id) { $('.em-ca').filter(function () { return String($(this).data('cmp-id')) === id; }).attr('open', true); }
+    });
+
+    $(document).on('submit', '.em-ca__form', function (e) {
+        e.preventDefault();
+        var $f = $(this), $btn = $f.find('[type="submit"]').prop('disabled', true), $msg = $f.find('.em-ca-msg').text('Saving…');
+        send(autoUrl($f, '/automation'), 'POST', autoData($f))
+            .done(function () { keepOpen($f); reload(); })
+            .fail(function (xhr) { $btn.prop('disabled', false); $msg.text(''); fail(xhr); });
+    });
+
+    // CSV: a header row, then rows; quoted fields may hold commas, quotes ("") and line breaks.
+    function parseCsv(text) {
+        var rows = [], row = [], f = '', q = false, i, ch;
+        text = String(text).replace(/^\uFEFF/, '');
+        for (i = 0; i < text.length; i++) {
+            ch = text[i];
+            if (q) {
+                if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else { q = false; } } else { f += ch; }
+            } else if (ch === '"') { q = true; }
+            else if (ch === ',') { row.push(f); f = ''; }
+            else if (ch === '\n' || ch === '\r') {
+                if (ch === '\r' && text[i + 1] === '\n') { i++; }
+                row.push(f); f = '';
+                if (row.join('').trim() !== '') { rows.push(row); }
+                row = [];
+            } else { f += ch; }
+        }
+        row.push(f);
+        if (row.join('').trim() !== '') { rows.push(row); }
+        return rows;
+    }
+    function contactsOf(text) {
+        var rows = parseCsv(text);
+        if (rows.length < 2) { return []; }
+        var head = rows[0].map(function (h) { return String(h).trim().toLowerCase().replace(/[^a-z_]+/g, '_'); });
+        var col = function (names) { for (var k = 0; k < names.length; k++) { var at = head.indexOf(names[k]); if (at > -1) { return at; } } return -1; };
+        var c = { email: col(['email', 'email_address', 'e_mail']), name: col(['name', 'business_name', 'company', 'first_name']), source_url: col(['source_url', 'source', 'email_source_page', 'url', 'page']), source_context: col(['source_context', 'context', 'notes']), captured_at: col(['captured_at', 'date']) };
+        if (c.email < 0) { return null; }
+        var used = Object.keys(c).map(function (k) { return c[k]; });
+        return rows.slice(1).map(function (r) {
+            var o = { data: {} };
+            Object.keys(c).forEach(function (k) { if (c[k] > -1) { o[k] = $.trim(r[c[k]] || ''); } });
+            // Every other column: a {word} for the emails.
+            head.forEach(function (h, i) { if (used.indexOf(i) < 0 && h && $.trim(r[i] || '') !== '') { o.data[h] = $.trim(r[i]); } });
+            return o;
+        }).filter(function (o) { return o.email; });
+    }
+    $(document).on('click', '.em-ca-import', function () {
+        var $b = $(this), $box = $b.closest('.em-ca__import'), file = $box.find('.em-ca-import-file')[0].files[0];
+        var $msg = $box.find('.em-ca-import-msg');
+        if (!file) { $msg.text('Choose a CSV file first.'); return; }
+        var reader = new FileReader();
+        reader.onload = function () {
+            var rows = contactsOf(reader.result);
+            if (rows === null) { $msg.text('The file needs an "email" column in its header row.'); return; }
+            if (!rows.length) { $msg.text('No contacts found in the file.'); return; }
+            $b.prop('disabled', true);
+            var list = parseInt($box.find('.em-ca-import-list').val(), 10), total = { queued: 0, skipped: {} }, chunks = [];
+            for (var i = 0; i < rows.length; i += 500) { chunks.push(rows.slice(i, i + 500)); }
+            var next = function () {
+                if (!chunks.length) {
+                    var why = Object.keys(total.skipped).map(function (k) { return k.replace(/_/g, ' ') + ' ' + total.skipped[k]; }).join(', ');
+                    $msg.text(total.queued + ' added to the queue' + (why ? '; skipped: ' + why : '') + '. Reloading…');
+                    keepOpen($b);
+                    setTimeout(reload, 1800);
+                    return;
+                }
+                $msg.text('Importing… ' + total.queued + ' so far');
+                send(autoUrl($b, '/queue'), 'POST', { list_id: list, rows: chunks.shift() })
+                    .done(function (r) {
+                        total.queued += (r && r.queued) || 0;
+                        $.each((r && r.skipped) || {}, function (k, n) { total.skipped[k] = (total.skipped[k] || 0) + n; });
+                        next();
+                    })
+                    .fail(function (xhr) { $b.prop('disabled', false); $msg.text(''); fail(xhr); });
+            };
+            next();
+        };
+        reader.readAsText(file);
+    });
+    $(document).on('click', '.em-ca-clear', function () {
+        var $b = $(this), list = $b.closest('tr').data('list-id');
+        if (!window.confirm('Remove everyone still waiting on this list? People already in the emails stay.')) { return; }
+        $b.prop('disabled', true);
+        send(autoUrl($b, '/queue?list_id=' + encodeURIComponent(list)), 'DELETE').done(function () { keepOpen($b); reload(); }).fail(function (xhr) { $b.prop('disabled', false); fail(xhr); });
+    });
 }(jQuery));

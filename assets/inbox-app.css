@@ -2991,3 +2991,10 @@ img.em-inbox-blocked-img {
 .em-inbox-composer-modal .components-modal__header .em-inbox-composer-head-actions,
 .em-inbox-composer-modal .em-inbox-composer-head-actions .em-inbox-send-group,
 .em-inbox-composer-modal .em-inbox-composer-head-actions .components-button { flex: 0 0 auto; min-width: max-content; }
+
+/* === 2026-12-21: the inbox picker opened under the message list. The toolbar and the body both run the
+ * em-inbox-rise animation, so each is its own stacking context and the body (later in the page) painted over the
+ * toolbar's dropdown. The toolbar is lifted above the body, and the dropdown is solid. === */
+.em-inbox > .em-inbox-toolbar.has-owner-card { position: relative; z-index: 30; }
+.em-inbox-owner-card-wrap { z-index: 30; }
+.em-inbox-picker { background: #111624; }

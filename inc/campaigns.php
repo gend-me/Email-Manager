@@ -246,6 +246,7 @@ function em_campaign_delete($id)
     update_option(EM_CAMPAIGNS_OPTION, array_values(array_filter(em_campaigns(), function ($x) use ($id) {
         return $x['id'] !== $id;
     })), false);
+    do_action('em_campaign_deleted', $id);
     return true;
 }
 
@@ -506,6 +507,10 @@ function em_render_campaigns()
         echo '</div>';
         if ($c['description'] !== '') {
             echo '<p class="em-seq__note">' . esc_html($c['description']) . '</p>';
+        }
+        // 2026-12-23: the campaign's own automation (who joins, when, the letter, replies).
+        if (function_exists('em_campaign_auto_render')) {
+            em_campaign_auto_render($c);
         }
 
         echo '<div class="em-cmp__list">';

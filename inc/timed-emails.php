@@ -692,6 +692,8 @@ function em_timed_email_send($email, $to, $name = '', $track = null)
     if (!is_email($to) || em_is_unsubscribed($to)) {
         return false;
     }
+    // 2026-12-23: a campaign's automation may fill in what the email leaves empty (its sender).
+    $email = (array) apply_filters('em_timed_email_prepare', $email, $to);
     $user  = get_user_by('email', $to);
     $first = $user ? (trim((string) $user->first_name) !== '' ? $user->first_name : $user->display_name) : trim((string) $name);
     $unsub = em_unsub_url($to);
@@ -753,6 +755,8 @@ function em_timed_email_send($email, $to, $name = '', $track = null)
         };
         add_action('phpmailer_init', $override_from, 1000);
     }
+    // 2026-12-23: a campaign may add headers (follow-ups as replies: In-Reply-To / References).
+    $headers = (array) apply_filters('em_timed_email_headers', $headers, $email, $to);
     try {
         return (bool) wp_mail($to, $subject, $html, $headers);
     } finally {
@@ -1405,3 +1409,4 @@ function em_render_timed_email_rows($kind)
 
 // Talk Flows › Email › Campaigns (2026-12-08).
 require_once __DIR__ . '/campaigns.php';
+require_once __DIR__ . '/campaign-automation.php'; // per-campaign automation (owner 2026-12-23)
