@@ -35,6 +35,9 @@ add_action('admin_enqueue_scripts', function ($hook) {
         array('wp-components'),
         EMAIL_MANAGER_VERSION
     );
+    // 2026-12-21: the inbox picker opened under the message list (see the end of inbox-app.css). Inline as well, so
+    // the fix shows before browsers drop their cached copy of the stylesheet (its version is the plugin's).
+    wp_add_inline_style('em-inbox-app', '.em-inbox>.em-inbox-toolbar.has-owner-card{position:relative;z-index:30}.em-inbox-owner-card-wrap{z-index:30}.em-inbox-picker{background:#111624}');
     wp_enqueue_script(
         'em-inbox-app',
         EMAIL_MANAGER_URL . 'assets/inbox-app.js',

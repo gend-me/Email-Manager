@@ -217,3 +217,103 @@ html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-cmp-new__actions { 
     html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-cmp::before { transition: none; }
     html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-cmp > .em-cmp__body > .em-cmp__inner { transform: none; }
 }
+
+/* ── Automation panel (2026-12-23): each campaign's own settings. Inputs styled here: the admin and Dashboard Kit
+   sheets paint fields light, so every field rule is scoped and set fully. ─────────────────────────────── */
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca {
+    margin: 0 0 18px; border: 1px solid var(--sk-line-2); border-radius: 18px;
+    background: radial-gradient(80% 120% at 100% 0%, color-mix(in srgb, var(--sk-acc2) 7%, transparent), transparent 60%), rgba(7, 10, 18, 0.45);
+}
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca > summary {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 18px; cursor: pointer; list-style: none; border-radius: 18px;
+}
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca > summary::-webkit-details-marker { display: none; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca > summary::before {
+    content: ''; width: 7px; height: 7px; margin: 0 4px 2px 2px; border-right: 1.75px solid var(--sk-mute); border-bottom: 1.75px solid var(--sk-mute);
+    transform: rotate(-45deg); transition: transform 0.4s var(--sk-out);
+}
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca[open] > summary::before { transform: rotate(45deg); border-color: var(--sk-acc); }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca > summary:focus-visible { outline: 2px solid var(--sk-acc); outline-offset: 2px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__title { color: var(--sk-ink); font: 600 11px/1 var(--sk-mono); letter-spacing: 0.2em; text-transform: uppercase; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca > summary small { flex: 1 1 260px; color: var(--sk-mute); font-size: 12.5px; line-height: 1.4; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__form { display: grid; gap: 14px; padding: 4px 18px 18px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca fieldset {
+    margin: 0; padding: 14px 16px 16px; min-width: 0; border: 1px solid var(--sk-line); border-radius: 14px; background: rgba(255, 255, 255, 0.02);
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; transition: opacity 0.3s;
+}
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca fieldset > *,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__import > * { min-width: 0; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__import { grid-template-columns: minmax(0, 1fr); }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca legend { padding: 0 6px; color: var(--sk-acc); font: 600 10.5px/1 var(--sk-mono); letter-spacing: 0.18em; text-transform: uppercase; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca .em-ca__queue.is-muted { opacity: 0.55; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca .description,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca small { color: var(--sk-mute); font-size: 12.5px; line-height: 1.45; margin: 0; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__check,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__radio { display: flex; align-items: flex-start; gap: 10px; color: var(--sk-ink); font-size: 13.5px; line-height: 1.4; cursor: pointer; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__check > span,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__radio > span { display: grid; gap: 2px; min-width: 0; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input[type="checkbox"],
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input[type="radio"] { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--sk-acc); }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__row { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__row > label,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--sk-ink); font-size: 13.5px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__block { display: grid; gap: 6px; color: var(--sk-ink); font-size: 13.5px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input[type="text"],
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input[type="email"],
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input[type="number"],
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca select,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca textarea {
+    box-sizing: border-box; max-width: 100%; min-height: 38px; margin: 0; padding: 7px 12px;
+    border: 1px solid var(--sk-line-2) !important; border-radius: 10px !important; background: var(--sk-field) !important; color: var(--sk-ink) !important;
+    font: inherit; font-size: 13.5px; box-shadow: none !important;
+}
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input[type="number"] { width: 6.5em; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input[type="date"] { box-sizing: border-box; min-height: 38px; padding: 7px 12px; border: 1px solid var(--sk-line-2) !important; border-radius: 10px !important; background: var(--sk-field) !important; color: var(--sk-ink) !important; color-scheme: dark; font: inherit; font-size: 13.5px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input.em-ca__tz { width: 13em; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca .em-ca__test select { width: 100% !important; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__row input[type="text"],
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__row input[type="email"] { width: min(300px, 100%); }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca textarea { width: 100%; min-height: 64px; resize: vertical; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input::placeholder,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca textarea::placeholder { color: var(--sk-dim); opacity: 1; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input:focus,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca select:focus,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca textarea:focus { outline: none; border-color: color-mix(in srgb, var(--sk-acc) 60%, transparent) !important; box-shadow: 0 0 0 4px color-mix(in srgb, var(--sk-acc) 14%, transparent) !important; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca input[type="file"] { color: var(--sk-mute); font-size: 13px; max-width: 100%; }
+/* The lists stay a real table (the skin turns list tables into cards on phones), scrolling sideways when narrow. */
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca .gdc-table-wrap { overflow-x: auto; max-width: 100%; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca table.em-ca__lists { display: table !important; width: 100%; min-width: 560px; border-collapse: collapse; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca table.em-ca__lists thead { display: table-header-group !important; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca table.em-ca__lists tbody { display: table-row-group !important; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca table.em-ca__lists tr { display: table-row !important; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca table.em-ca__lists th,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca table.em-ca__lists td { display: table-cell !important; vertical-align: middle; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca .description,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca small,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__check > span { overflow-wrap: anywhere; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca select { width: min(320px, 100%) !important; min-width: 0 !important; max-width: 100% !important; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca table.em-ca__lists td:first-child { min-width: 180px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__import { display: grid; gap: 8px; padding-top: 10px; border-top: 1px dashed var(--sk-line); }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__sub { margin: 0; color: var(--sk-ink); font-weight: 600; font-size: 13.5px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__importrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca-import-msg:empty,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca-msg:empty { display: none; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca-import-msg,
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca-msg { margin: 0; color: var(--sk-on); font-size: 13px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__yes { display: grid; gap: 10px; padding-left: 26px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__yes[hidden] { display: none; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__dm { display: grid; gap: 10px; padding-left: 26px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__dm[hidden] { display: none; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__block > small { color: var(--sk-mute, #6b7280); font-size: 12.5px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-cmp-auto-else { margin: 0 0 16px; }
+html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-cmp-auto-else a { color: var(--sk-acc); }
+@media (max-width: 640px) {
+    html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__form { padding: 4px 10px 12px; }
+    html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca fieldset { padding: 12px; }
+    html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__yes { padding-left: 0; }
+    html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca__dm { padding-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    html body #wpwrap #wpbody-content .gdc-email-page .em-sk .em-ca > summary::before { transition: none; }
+}
