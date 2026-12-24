@@ -763,6 +763,11 @@ function em_campaign_reply_kind($subject, $body)
     if (preg_match('/out of (the )?office|auto(matic)?[- ]?(reply|response)|away from (the|my) office|on (vacation|holiday|leave)|annual leave|i am currently away|i\'?m currently away|will be back (on|in)|limited access to email|absence|thank you for (your )?(email|message|contacting|reaching out).{0,120}?\bwe (will|shall)\b.{0,40}?(get back|respond|reply|be in touch)/iu', $subject . ' ' . $t)) {
         return 'auto';
     }
+    // 2026-12-24: help desk acknowledgements ("We received your email request! Someone from our team will get back to
+    // you…", "-- Please reply above this line --", ticket numbers) stopped a person's follow-ups as if they had answered.
+    if (preg_match('/please (type your )?reply above this line|this is an automated (message|response|reply|email)|\b(ticket|request|case) (#|no\.?|number|id)\s*:?\s*\[?#?[a-z0-9-]*\d|\bwe(\'ve| have)? (received|got) your (email|message|request|enquiry|inquiry|note|ticket)\b.{0,200}?(someone|our team|a member of|as soon as possible|business hours|within \d+)/iu', $subject . ' ' . $t)) {
+        return 'auto';
+    }
     if (preg_match('/\b(remove|unsubscribe|stop (emailing|sending|contacting)|do not (email|contact|send)|don[’\']?t (email|contact|send)|take (us|me) off|no,? thanks?( you)?|not interested|no need|we[’\']?re (all )?set|we are (all )?set)\b|^\W*no\b/iu', $t)) {
         return 'no';
     }
@@ -1043,6 +1048,37 @@ add_filter('em_timed_email_track', function ($on, $email) {
     $c = em_campaign_auto_of_email($email);
     return $c && !em_campaign_auto($c)['track'] ? false : $on;
 }, 20, 2);
+
+/**
+ * 2026-12-24: with "Count opens and clicks" off, the site-wide link and open-pixel rewriting (EM_UTM_Injector, wp_mail
+ * priority 100) is skipped for that one email too, so the campaign really is untracked.
+ */
+add_filter('em_timed_email_headers', function ($headers, $email, $to) {
+    $c = em_campaign_auto_of_email($email);
+    if ($c && !em_campaign_auto($c)['track']) {
+        $GLOBALS['em_campaign_untracked'] = strtolower(trim((string) $to));
+    }
+    return $headers;
+}, 20, 3);
+add_filter('wp_mail', function ($args) {
+    $to = $GLOBALS['em_campaign_untracked'] ?? '';
+    if ($to === '' || !class_exists('EM_UTM_Injector')) {
+        return $args;
+    }
+    unset($GLOBALS['em_campaign_untracked']);
+    $rcpt = is_array($args['to'] ?? null) ? implode(',', $args['to']) : (string) ($args['to'] ?? '');
+    if (strpos(strtolower($rcpt), $to) === false || !has_filter('wp_mail', array('EM_UTM_Injector', 'filter_mail'))) {
+        return $args;
+    }
+    remove_filter('wp_mail', array('EM_UTM_Injector', 'filter_mail'), 100);
+    $back = function ($a) use (&$back) {
+        remove_filter('wp_mail', $back, 101);
+        add_filter('wp_mail', array('EM_UTM_Injector', 'filter_mail'), 100, 1);
+        return $a;
+    };
+    add_filter('wp_mail', $back, 101);
+    return $args;
+}, 99);
 
 add_filter('em_timed_email_context', function ($ctx, $email) {
     $c = em_campaign_auto_of_email($email);
