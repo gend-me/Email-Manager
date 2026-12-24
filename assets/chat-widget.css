@@ -4612,3 +4612,11 @@ html:has(aipa-widget[data-ucb]:not([data-ucb="min"]):not([data-ucb="off"])) .em-
 .em-soc-find-row .em-soc-inf-id b a:hover,.em-soc-find-row .em-soc-inf-id b a:focus-visible{text-decoration:underline;text-decoration-color:#d6bf8e}
 .em-soc-find-link{text-decoration:underline;text-decoration-color:rgba(214,191,142,.6);text-underline-offset:2px}
 .em-soc-find-add .em-soc-aud-row{align-items:center}
+/* Follow-ups (2026-12-24) */
+.em-soc-fu-plat{font-size:12.5px;font-weight:600;color:#d6bf8e}
+.em-soc-fu-plat small{font-weight:400;opacity:.75;margin-left:6px}
+.em-soc-fu-plat small.is-over{color:#ff8a8a;opacity:1}
+.em-soc-fu-text{width:100%;min-height:84px;resize:vertical;font:inherit;font-size:13px;line-height:1.45;box-sizing:border-box}
+.em-soc-fu-links{display:flex;flex-wrap:wrap;gap:10px}
+.em-soc-fu-row .em-soc-find-acts{max-width:260px}
+@media (max-width:640px){.em-soc-fu-row{flex-direction:column;align-items:stretch}.em-soc-fu-row .em-soc-find-acts{max-width:none;justify-content:flex-start}}

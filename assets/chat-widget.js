@@ -4446,11 +4446,102 @@
           </div>`;
     }
 
+    // Follow-ups (2026-12-24): Talk Flows campaigns with a social follow-up list the people who have not replied to
+    // their first email, with a message drafted for the platform they use most. The person sends it by hand (no app
+    // may start a DM on Facebook, Instagram, Threads or LinkedIn); this copies it, opens the conversation and records it.
+    function SocInfFollowups() {
+        var EM_ROOT = String(SOC_ROOT).replace(/bm\/v1\/.*$/, 'em/v1/');
+        var dState = useState({ loading: true, data: null, err: '' }); var d = dState[0], setD = dState[1];
+        var showState = useState('due'); var show = showState[0], setShow = showState[1];
+        var campState = useState(''); var camp = campState[0], setCamp = campState[1];
+        var msgState = useState(null); var msg = msgState[0], setMsg = msgState[1];
+        var editState = useState({}); var edits = editState[0], setEdits = editState[1];
+        var openedState = useState({}); var opened = openedState[0], setOpened = openedState[1];
+        var busyState = useState(0); var busy = busyState[0], setBusy = busyState[1];
+        function load(s, c) {
+            s = s === undefined ? show : s; c = c === undefined ? camp : c;
+            apiFetch({ url: EM_ROOT + 'campaign-followups?show=' + s + (c ? '&campaign=' + encodeURIComponent(c) : ''), method: 'GET' })
+                .then(function (r) { setD({ loading: false, data: r, err: '' }); })
+                .catch(function (e) { setD({ loading: false, data: null, err: cleanError(e) }); });
+        }
+        useEffect(function () { load(); }, []);
+        function textOf(x) { return edits[x.campaign_id + x.id] !== undefined ? edits[x.campaign_id + x.id] : x.text; }
+        function open(x) {
+            var t = textOf(x);
+            socCopy(t, function () {});
+            if (x.open) window.open(x.open, '_blank', 'noopener');
+            setOpened(function (o) { var n = Object.assign({}, o); n[x.campaign_id + x.id] = 1; return n; });
+            setMsg({ ok: true, text: 'Message copied. Paste it in ' + x.label + (x.is_note ? ' (Connect → Add a note)' : '') + ', send it, then mark it sent.' });
+        }
+        function mark(x, action) {
+            if (action === 'yes' && !window.confirm('Did ' + (x.name || x.email) + ' say yes? Their emails stop and they get what they said yes to.')) return;
+            setBusy(x.id); setMsg(null);
+            apiFetch({ url: EM_ROOT + 'campaigns/' + encodeURIComponent(x.campaign_id) + '/followups/' + x.id, method: 'POST', data: { action: action, platform: x.platform } })
+                .then(function (r) {
+                    setBusy(0);
+                    var who = x.name || x.business || x.email;
+                    setMsg({ ok: true, text: (action === 'messaged' ? who + ' marked sent on ' + x.label + '.' : action === 'skip' ? who + ' skipped.' : action === 'undo' ? who + ' is due again.' : who + ' said yes.') + (r && r.note ? ' ' + r.note : '') });
+                    load();
+                })
+                .catch(function (e) { setBusy(0); setMsg({ ok: false, text: cleanError(e) }); });
+        }
+        var r = d.data, camps = (r && r.campaigns) || [];
+        var due = camps.reduce(function (n, c) { return n + (!camp || c.id === camp ? c.due : 0); }, 0);
+        var done = camps.reduce(function (n, c) { return n + (!camp || c.id === camp ? c.done : 0); }, 0);
+        var WHAT = { messaged: 'Sent', skip: 'Skipped', yes: 'Said yes' };
+        return html`
+          <div class="em-soc-infpage em-soc-find em-soc-fu">
+            <div class="em-soc-infpage-head">
+              <div><h3>Follow-ups</h3><p>People from your email campaigns who haven’t replied a few days after the first email. Each has one message, drafted for the platform they use most. Copy and open it, send it yourself, then mark it sent. Turn this on per campaign in Talk Flows › Campaigns › Automation › Social follow-up.</p></div>
+              ${camps.length > 1 && html`<div class="em-soc-aud-row"><select class="em-soc-in" aria-label="Campaign" value=${camp} onChange=${function (e) { var v = e.target.value; setCamp(v); load(show, v); }}>
+                <option value="">All campaigns</option>${camps.map(function (c) { return html`<option key=${c.id} value=${c.id}>${c.name}</option>`; })}</select></div>`}
+            </div>
+            ${msg && html`<p class=${'em-soc-note ' + (msg.ok ? 'is-ok' : 'is-err')} role="status">${msg.text}</p>`}
+            <div class="em-soc-choices" role="tablist" aria-label="Show">
+              ${[['due', 'Due', due], ['done', 'Sent and skipped', done]].map(function (x) {
+                return html`<button type="button" key=${x[0]} role="tab" aria-selected=${show === x[0] ? 'true' : 'false'} class=${'em-msgr-pill' + (show === x[0] ? ' is-active' : '')}
+                  onClick=${function () { setShow(x[0]); load(x[0]); }}>${x[1]} <small>${x[2]}</small></button>`;
+              })}
+            </div>
+            ${d.loading && html`<div class="em-msgr-empty-sm">Loading…</div>`}
+            ${d.err && html`<div class="em-msgr-empty-sm em-chat-err">${d.err}</div>`}
+            ${r && camps.length === 0 && html`<div class="em-msgr-empty-sm">No campaign has a social follow-up yet. Switch it on in Talk Flows › Campaigns › Automation.</div>`}
+            ${r && camps.length > 0 && r.items.length === 0 && html`<div class="em-msgr-empty-sm">${show === 'due' ? 'Nobody is due right now. People show up here once their first email is a few days old with no reply.' : 'Nothing sent or skipped yet.'}</div>`}
+            <div class="em-soc-applist">
+              ${(r ? r.items : []).map(function (x) {
+                var k = x.campaign_id + x.id, t = textOf(x), over = x.is_note && t.length > 300;
+                return html`<div key=${k} class="em-soc-app em-soc-find-row em-soc-fu-row">
+                  <span class="em-soc-inf-id">
+                    <b>${x.website ? html`<a href=${x.website} target="_blank" rel="noopener noreferrer nofollow">${x.business || x.name || x.email}</a>` : (x.business || x.name || x.email)}${x.name && x.business && html` <span class="em-soc-find-name">${x.name}</span>`}</b>
+                    <small>${[x.city, 'emailed ' + socDay(x.emailed), camps.length > 1 ? x.campaign : '', x.status === 'stopped' ? 'emails stopped' : ''].filter(Boolean).join(' · ')}</small>
+                    ${show === 'due' ? html`
+                      <span class="em-soc-fu-plat">${x.is_note ? 'LinkedIn connection note' : 'Message on ' + x.label}${x.is_note && html` <small class=${over ? 'is-over' : ''}>${t.length}/300</small>`}</span>
+                      <textarea class="em-soc-in em-soc-fu-text" rows=${x.is_note ? 3 : 5} aria-label=${'Message for ' + (x.name || x.email)} value=${t}
+                        onInput=${function (e) { var v = e.target.value; setEdits(function (o) { var n = Object.assign({}, o); n[k] = v; return n; }); }}></textarea>`
+                    : html`<span class="em-soc-fu-plat">${(WHAT[(x.dm || {}).what] || 'Done') + (x.dm && x.dm.platform ? ' · ' + ({ linkedin: 'LinkedIn', instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads' }[x.dm.platform] || x.dm.platform) : '') + (x.dm && x.dm.at ? ' · ' + socDay(x.dm.at) : '')}</span>`}
+                    ${x.links.length > 1 && html`<span class="em-soc-fu-links">${x.links.map(function (l) { return html`<a key=${l.platform} class="em-soc-find-link" href=${l.url} target="_blank" rel="noopener noreferrer nofollow">${l.label}</a>`; })}</span>`}
+                  </span>
+                  <span class="em-soc-app-add em-soc-find-acts">
+                    ${show === 'due' ? html`
+                      <button type="button" class="em-soc-btn is-primary" disabled=${!x.open || over} onClick=${function () { open(x); }}>${'Copy and open ' + x.label}</button>
+                      <button type="button" class="em-soc-btn" disabled=${busy === x.id} title=${opened[k] ? '' : 'Open it and send it first'} onClick=${function () { mark(x, 'messaged'); }}>Mark sent</button>
+                      <button type="button" class="em-soc-btn" disabled=${busy === x.id} onClick=${function () { mark(x, 'yes'); }}>They said yes</button>
+                      <button type="button" class="em-soc-btn" disabled=${busy === x.id} onClick=${function () { mark(x, 'skip'); }}>Skip</button>`
+                    : html`
+                      ${x.dm && x.dm.what !== 'yes' && x.status === 'added' && html`<button type="button" class="em-soc-btn" disabled=${busy === x.id} onClick=${function () { mark(x, 'yes'); }}>They said yes</button>`}
+                      ${x.dm && x.dm.what !== 'yes' && html`<button type="button" class="em-soc-btn" disabled=${busy === x.id} onClick=${function () { mark(x, 'undo'); }}>Undo</button>`}`}
+                  </span>
+                </div>`;
+              })}
+            </div>
+          </div>`;
+    }
+
     function SocInfluencersView(props) {
         var dState = useState({ loading: true, items: [], programs: [], currency: '$', err: '' }); var d = dState[0], setD = dState[1];
         var editState = useState(null); var edit = editState[0], setEdit = editState[1];
         var ekState = useState(0); var editKey = ekState[0], setEditKey = ekState[1];
-        var MODES = [['campaigns', 'Campaigns'], ['find', 'Find creators'], ['recruiting', 'Recruiting'], ['performance', 'Performance'], ['payments', 'Payments']];
+        var MODES = [['campaigns', 'Campaigns'], ['find', 'Find creators'], ['followups', 'Follow-ups'], ['recruiting', 'Recruiting'], ['performance', 'Performance'], ['payments', 'Payments']];
         var modeState = useState(function () { var v = ''; try { v = sessionStorage.getItem('emSocInfMode.' + (SOC_OPTS.key || '') + cfg.currentUserId) || ''; } catch (e) {} return MODES.some(function (x) { return x[0] === v; }) ? v : 'campaigns'; });
         var mode = modeState[0], setModeRaw = modeState[1];
         function setMode(v) { setModeRaw(v); try { sessionStorage.setItem('emSocInfMode.' + (SOC_OPTS.key || '') + cfg.currentUserId, v); } catch (e) {} }
@@ -4467,7 +4558,7 @@
           })}
         </div>`;
         if (mode !== 'campaigns') {
-            var page = mode === 'find' ? html`<${SocInfFind} campaigns=${d.items} onChanged=${load} />` : mode === 'recruiting' ? html`<${SocInfRecruiting} campaigns=${d.items} currency=${d.currency} onChanged=${load} />`
+            var page = mode === 'find' ? html`<${SocInfFind} campaigns=${d.items} onChanged=${load} />` : mode === 'followups' ? html`<${SocInfFollowups} />` : mode === 'recruiting' ? html`<${SocInfRecruiting} campaigns=${d.items} currency=${d.currency} onChanged=${load} />`
                 : (mode === 'performance' ? html`<${SocInfPerformance} campaigns=${d.items} currency=${d.currency} />`
                 : html`<${SocInfPayments} campaigns=${d.items} currency=${d.currency} onChanged=${load} />`);
             return html`<div class="em-soc-infwrap">${props.views && html`<div class="em-soc-infwrap-top">${props.views}</div>`}${nav}<div class="em-soc-infpage-scroll">${page}</div></div>`;
