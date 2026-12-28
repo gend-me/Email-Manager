@@ -267,9 +267,21 @@ final class TF_Mail
         return self::shell(get_the_title($form_id), $heading, $inner, sprintf(__('You get this email because you filled in the %1$s form on %2$s.', 'email-manager'), get_the_title($form_id), $b['name']), $text);
     }
 
-    /** Subject for the visitor's copy. */
+    /**
+     * Subject for the visitor's copy: the form's own subject (post meta _chat_form_confirmation_subject) when set,
+     * else "<form title>: thank you", else the site-wide line (2026-12-28, content review decision 13).
+     */
     public static function confirmation_subject($form_id)
     {
+        $own = trim(wp_strip_all_tags((string) get_post_meta($form_id, '_chat_form_confirmation_subject', true)));
+        if ('' !== $own) {
+            return wp_specialchars_decode($own, ENT_QUOTES);
+        }
+        $title = trim(wp_strip_all_tags((string) get_the_title($form_id)));
+        if ('' !== $title) {
+            /* translators: %s: form title */
+            return sprintf(__('%s: thank you', 'email-manager'), wp_specialchars_decode($title, ENT_QUOTES));
+        }
         /* translators: %s: site */
         return sprintf(__('Thanks for reaching out to %s', 'email-manager'), wp_specialchars_decode((string) get_option('blogname'), ENT_QUOTES));
     }
