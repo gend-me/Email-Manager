@@ -99,7 +99,8 @@ class EM_Email_Logs
             return '[Body not stored: this email can contain a sign-in, reset or verification credential.]';
         }
         // Token-like query values in links (key=, token=, code=, sig=, nonce=, hash= ...).
-        $body = preg_replace('/((?:[?&]|&amp;)[a-z0-9_\-]*(?:key|token|code|otp|sig|signature|hash|nonce|secret|auth)=)[^&"\'\s<>]+/i', '$1[redacted]', $body);
+        // 2026-12-28: also after an encoded ampersand (&#038; / &#38; / &#x26;), which is how esc_url() writes links in emails.
+        $body = preg_replace('/((?:[?&]|&amp;|&#0*38;|&#x0*26;)[a-z0-9_\-]*(?:key|token|code|otp|sig|signature|hash|nonce|secret|auth)=)[^&"\'\s<>]+/i', '$1[redacted]', $body);
         if (strlen($body) > self::BODY_MAX) {
             $body = substr($body, 0, self::BODY_MAX) . "\n<!-- [truncated] -->";
         }
