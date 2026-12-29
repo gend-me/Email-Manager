@@ -979,6 +979,13 @@ function em_sequences_tick()
             if ($seq['status'] !== 'active' || empty($seq['activated_at'])) {
                 continue;
             }
+            // 2026-12-29: another plugin may hold a whole sequence for now (a weekend, a holiday, outside office hours).
+            // Nothing is skipped or logged: the emails that are due go at the next run that is not held.
+            if (apply_filters('em_sequence_wait', false, $seq)) {
+                continue;
+            }
+            // How late an email may still go (days). A held sequence needs more than the usual three.
+            $late = max(3, min(14, (int) apply_filters('em_sequence_late_days', 3, $seq)));
             $list_ids = array_values(array_filter(em_sequence_list_ids($seq), function ($lid) {
                 return (bool) em_get_list($lid);
             }));
@@ -991,8 +998,9 @@ function em_sequences_tick()
                     continue;
                 }
                 $days = (int) $step['days'];
-                // Not before the sequence was switched on, and never more than three days late: a missed day is skipped.
-                $after  = max(strtotime($seq['activated_at'] . ' UTC'), time() - ($days + 3) * DAY_IN_SECONDS);
+                // Not before the sequence was switched on, and never more than $late (normally three) days late: a missed
+                // day is skipped.
+                $after  = max(strtotime($seq['activated_at'] . ' UTC'), time() - ($days + $late) * DAY_IN_SECONDS);
                 $before = time() - $days * DAY_IN_SECONDS;
                 if ($after > $before) {
                     continue;
